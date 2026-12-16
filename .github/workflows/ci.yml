@@ -1,0 +1,58 @@
+name: CI
+
+# Builds and tests only the apps a change touches (turbo --affected).
+# A change to a root file (package-lock.json, turbo.json, tsconfig.base.json)
+# counts as touching every app.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Turborepo compares against these. On a pull request it uses the PR's base
+  # branch by itself; on a push we point it at the commit before the push.
+  TURBO_SCM_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
+  TURBO_TELEMETRY_DISABLED: 1
+  # prisma.config.ts reads DATABASE_URL. `prisma generate` never connects,
+  # it only needs the variable to be a valid URL.
+  DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+
+jobs:
+  build:
+    name: Build changed apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npx turbo run build --affected --ui=stream
+
+      # Tests and lint report but don't fail the run yet: some services have
+      # tests that expect a database and lint still flags formatting on main.
+      # Remove `continue-on-error` from each once it passes, to make it required.
+      - name: Test
+        continue-on-error: true
+        run: npx turbo run test --affected --ui=stream
+
+      - name: Lint
+        continue-on-error: true
+        run: npx turbo run lint --affected --ui=stream

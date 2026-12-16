@@ -1,0 +1,20 @@
+// Cloudflare Worker for the web app, built with OpenNext
+// (https://opennext.js.org/cloudflare). Deployed by .github/workflows/cloudflare.yml.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "stow-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Runtime settings (AUTH_SERVICE_URL, INVENTORY_SERVICE_URL,
+  // VENDOR_SERVICE_URL, TRANSACTION_SERVICE_URL) are set on the Worker in the
+  // Cloudflare dashboard. keep_vars stops a deploy from wiping them.
+  "keep_vars": true,
+  "observability": {
+    "enabled": true
+  }
+}
