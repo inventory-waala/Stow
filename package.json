@@ -2,7 +2,7 @@
   "name": "inventory-monorepo",
   "version": "1.0.0",
   "private": true,
-  "description": "Inventory management monorepo with Nx orchestration",
+  "description": "Inventory management monorepo with Turborepo orchestration",
   "workspaces": [
     "analytics-service",
     "api-gateway",
@@ -21,18 +21,22 @@
     "web"
   ],
   "scripts": {
-    "build": "nx run-many -t build",
-    "lint": "nx run-many -t lint",
-    "test": "nx run-many -t test",
-    "format": "nx format:write",
-    "start:auth:dev": "nx run auth-service:start:dev",
-    "start:web:dev": "nx run web:dev",
-    "start:inventory:dev": "nx run inventory-service:start:dev",
-    "start:vendor:dev": "nx run vendor-service:start:dev",
-    "start:transaction:dev": "nx run transaction-service:start:dev"
+    "dev": "turbo run dev",
+    "start": "turbo run start:prod",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "format": "turbo run format",
+    "prisma:generate": "turbo run prisma:generate",
+    "start:auth:dev": "turbo run dev --filter=auth-service",
+    "start:web:dev": "turbo run dev --filter=web",
+    "start:inventory:dev": "turbo run dev --filter=inventory-service",
+    "start:vendor:dev": "turbo run dev --filter=vendor-service",
+    "start:transaction:dev": "turbo run dev --filter=transaction-service",
+    "start:gateway:dev": "turbo run dev --filter=api-gateway"
   },
   "devDependencies": {
-    "nx": "22.7.12"
+    "turbo": "^2.11.16"
   },
   "overrides": {
     "axios": "^1.20.0",
@@ -42,11 +46,9 @@
     "minimatch@^10": {
       "brace-expansion": "^5.0.12"
     },
-    "nx": {
-      "brace-expansion": "^5.0.12"
-    },
     "@nestjs/platform-express": {
       "multer": "2.5.0"
     }
-  }
+  },
+  "packageManager": "npm@10.9.9"
 }

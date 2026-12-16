@@ -7,7 +7,7 @@ The design started from the previous `justanidea` project (StockMaster), rebrand
 
 ```bash
 cp .env.example .env.local      # AUTH_SERVICE_URL, defaults to http://localhost:3001
-npm run start:web:dev           # from the monorepo root (nx run web:dev)
+npm run start:web:dev           # from the monorepo root (turbo run dev --filter=web)
 ```
 
 Requires `auth-service` on `AUTH_SERVICE_URL`. Note `auth-service`'s dev console

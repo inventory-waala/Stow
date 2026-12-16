@@ -8,7 +8,7 @@ import { PermissionsGuard } from './guards/permissions.guard';
 /**
  * Tokens are minted by auth-service with RS256. This service only needs the
  * public key to verify them, so it never signs anything. Defaults to the
- * sibling checkout's key so `nx run` works out of the box in the monorepo.
+ * sibling checkout's key so `npm run dev` (Turborepo) works out of the box in the monorepo.
  */
 function readPublicKey(): string {
   const file = process.env.JWT_PUBLIC_KEY_PATH
