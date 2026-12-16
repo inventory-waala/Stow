@@ -59,13 +59,7 @@ Default ports in dev: web 3000, auth 3001, inventory 3002, vendor 3003, transact
 
 ## Deploying services
 
-Deploy per service, not from root.
-
-Typical flow per service:
-
-1. Build and test the service.
-2. Build the service Docker image using that service folder context.
-3. Push image and deploy through the service specific pipeline.
+Deploy per service, not from root. Apps are hosted on Cloudflare and deployed by GitHub Actions, one app at a time: CI builds and tests only the apps a change touches, and the Cloudflare workflow deploys each changed app that is set up for it. See [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md) for the secrets to add, which apps are ready, and how to move the next one over.
 
 ## Onboarding a new service
 

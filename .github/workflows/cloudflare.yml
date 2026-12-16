@@ -1,0 +1,131 @@
+name: Cloudflare
+
+# Deploys each app to Cloudflare on its own.
+#
+# - Pull request: builds the Cloudflare bundle of every changed, deployable app
+#   and runs `wrangler deploy --dry-run`. Nothing is deployed.
+# - Push to main: deploys every changed, deployable app.
+# - Run workflow (Actions tab): deploys the one app you pick, or all of them.
+#
+# An app is deployable once its folder has wrangler.jsonc and a "deploy"
+# script (see docs/deploy-cloudflare.md). Others are skipped.
+#
+# Needs two repository secrets: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# Without them the deploy job is skipped with a notice instead of failing.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App folder to deploy, or "all"
+        required: true
+        default: web
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+
+jobs:
+  plan:
+    name: Pick apps
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.pick.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_APP: ${{ inputs.app }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            workflow_dispatch) apps="$(.github/scripts/deployable-apps.sh "$INPUT_APP")" ;;
+            pull_request)      apps="$(.github/scripts/deployable-apps.sh "$PR_BASE" HEAD)" ;;
+            *)                 apps="$(.github/scripts/deployable-apps.sh "$PUSH_BEFORE" HEAD)" ;;
+          esac
+          echo "Apps: $apps"
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: ${{ github.event_name == 'pull_request' && 'Check' || 'Deploy' }} ${{ matrix.app }}
+    needs: plan
+    if: needs.plan.outputs.apps != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        app: ${{ fromJSON(needs.plan.outputs.apps) }}
+    # Real deploys run in the "production" environment, so you can add
+    # required reviewers to it in Settings > Environments if you want a gate.
+    environment: ${{ github.event_name != 'pull_request' && 'production' || '' }}
+    concurrency:
+      group: cloudflare-${{ matrix.app }}-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    env:
+      APP: ${{ matrix.app }}
+      DRY_RUN: ${{ github.event_name == 'pull_request' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check Cloudflare secrets
+        id: secrets
+        run: |
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          elif [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "::notice::Skipping $APP: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in Settings > Secrets and variables > Actions."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.secrets.outputs.ok == 'true'
+
+      - uses: actions/setup-node@v7
+        if: steps.secrets.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - if: steps.secrets.outputs.ok == 'true'
+        run: npm ci
+
+      # The web app's public URL, built into its browser code. Only exported
+      # when the repository variable is set: an empty value would override the
+      # app's own localhost default and break `new URL()` at build time.
+      - name: Set build-time variables
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+        run: |
+          if [[ -n "$SITE_URL" ]]; then
+            echo "NEXT_PUBLIC_SITE_URL=$SITE_URL" >> "$GITHUB_ENV"
+          fi
+
+      # Generates Prisma clients and builds anything the app depends on.
+      - name: Build dependencies
+        if: steps.secrets.outputs.ok == 'true'
+        run: npx turbo run prisma:generate --filter="$APP" --ui=stream
+
+      - name: Check (dry run, nothing is deployed)
+        if: steps.secrets.outputs.ok == 'true' && env.DRY_RUN == 'true'
+        run: npm run deploy:check --workspace "$APP"
+
+      - name: Deploy
+        if: steps.secrets.outputs.ok == 'true' && env.DRY_RUN != 'true'
+        run: npm run deploy --workspace "$APP"
