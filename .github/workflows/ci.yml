@@ -18,9 +18,10 @@ permissions:
   contents: read
 
 env:
-  # Turborepo compares against these. On a pull request it uses the PR's base
-  # branch by itself; on a push we point it at the commit before the push.
-  TURBO_SCM_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
+  # The commit Turborepo compares against to find changed apps: the PR's base
+  # commit, or on a push the commit before the push. (Left to itself it looks
+  # for a local branch named after the base, which a CI checkout doesn't have.)
+  TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
   TURBO_TELEMETRY_DISABLED: 1
   # prisma.config.ts reads DATABASE_URL. `prisma generate` never connects,
   # it only needs the variable to be a valid URL.
