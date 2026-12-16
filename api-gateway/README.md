@@ -7,14 +7,13 @@ Quick start
 1. Install dependencies from the workspace root (or run inside this folder):
 
 ```powershell
-cd api-gateway
 npm install
-npm run start:dev
+npm run start:gateway:dev   # from the monorepo root, or `npm run dev` for every service
 ```
 
 2. Gateway defaults (environment variables):
 
- - PORT (default 3000)
+ - PORT (default 8080, so it doesn't clash with web on 3000)
  - AUTH_HOST, AUTH_PORT (defaults: localhost:3001)
  - INVENTORY_HOST, INVENTORY_PORT (defaults: localhost:3002)
  - PRODUCT_HOST, PRODUCT_PORT (defaults: localhost:3003)

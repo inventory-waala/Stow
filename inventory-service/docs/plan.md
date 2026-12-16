@@ -22,7 +22,7 @@ Build the inventory microservice using NestJS, following the technical specifica
 5. Register Nx targets (`build`, `test`, `lint`, `start:dev`, `prisma:generate`) — add `start:inventory:dev` to the root `package.json`
 6. Run `npm install` at the root so the workspace is linked
 
-**Deliverables**: `nx run inventory-service:start:dev` boots an empty app
+**Deliverables**: `npm run start:inventory:dev` (Turborepo) boots an empty app
 
 ---
 
@@ -182,7 +182,7 @@ Build the inventory microservice using NestJS, following the technical specifica
 4. Migration isolation test: run both services' `migrate status` against one database
 5. E2E script (`test/inventory-e2e.js`) in the style of `auth-service/test/passkey-e2e.js`: create type → product → variants → receive → transfer → issue → assert ledger
 
-**Deliverables**: `nx run inventory-service:test` green
+**Deliverables**: `npx turbo run test --filter=inventory-service` green
 
 ---
 
