@@ -22,7 +22,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
           <div className="flex flex-wrap items-center gap-2">
             <ScanStockBox products={products.ok ? products.data.items : []} locations={locs} />
             <QuickStockSheet products={products.ok ? products.data.items : []} locations={locs} />
-            <NewProductSheet variantTypes={variantTypes.ok ? variantTypes.data : []} />
+            <NewProductSheet variantTypes={variantTypes.ok ? variantTypes.data : []} locations={locs} />
           </div>
         }
       />

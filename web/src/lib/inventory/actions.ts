@@ -185,6 +185,7 @@ const sizeRow = z.object({
   barcode: optionalStr,
   cost_price: optionalDecimal,
   sell_price: optionalDecimal,
+  opening_stock: optionalDecimal,
 })
 
 const variantHead = z.object({
@@ -197,6 +198,7 @@ const productSchema = z.object({
   code: optionalStr,
   description: z.string().trim().max(4000).optional().transform((v) => v || undefined),
   tags: z.string().trim().optional().transform((v) => (v ? v.split(",").map((t) => t.trim()).filter(Boolean) : undefined)),
+  location_id: optionalStr,
 })
 
 /**
@@ -214,9 +216,17 @@ function readVariant(raw: Record<string, unknown>, variantTypes: VariantType[]):
   const sizes: NewSize[] = []
   for (const r of rows<Record<string, string>>(raw.sizes)) {
     const row = sizeRow.safeParse(r)
-    if (!row.success) throw new Error(`${head.data.name}: ${row.error.issues[0].message}`)
-    const { barcode, ...size } = row.data
-    sizes.push({ ...size, barcodes: barcode ? [{ value: barcode }] : undefined })
+    if (!row.success) {
+      const where = r.label && r.label !== "Default" ? `${head.data.name} ${r.label}` : head.data.name
+      const issue = row.error.issues[0]
+      throw new Error(`${where}, ${String(issue.path[0] ?? "").replace("_", " ")}: ${issue.message}`)
+    }
+    const { barcode, opening_stock, ...size } = row.data
+    sizes.push({
+      ...size,
+      barcodes: barcode ? [{ value: barcode }] : undefined,
+      ...(opening_stock && Number(opening_stock) > 0 ? { opening_stock } : {}),
+    })
   }
   return {
     name: head.data.name,
@@ -237,7 +247,18 @@ export async function createProductAction(_prev: ActionState, formData: FormData
     const variantTypes = await inventoryApi.variantTypes(token)
     // Products have no type: whatever the user adds is kept as free-form properties.
     const attributes = readObject(data, "attr", undefined, "Properties")
-    const variants = rows<Record<string, unknown>>(data.variants).map((raw) => readVariant(raw, variantTypes))
+    // Check every variant and report all problems at once, each named, rather
+    // than stopping at the first.
+    const variants: NewVariant[] = []
+    const problems: string[] = []
+    for (const raw of rows<Record<string, unknown>>(data.variants)) {
+      try {
+        variants.push(readVariant(raw, variantTypes))
+      } catch (err) {
+        problems.push(err instanceof Error ? err.message : String(err))
+      }
+    }
+    if (problems.length) return { error: problems.join("\n") }
     if (!variants.length) return { error: "Add at least one variant" }
 
     const created = await inventoryApi.createProduct(token, { ...parsed.data, attributes, variants })

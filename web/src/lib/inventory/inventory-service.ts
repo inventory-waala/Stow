@@ -90,6 +90,8 @@ export interface NewSize {
   cost_price?: string
   sell_price?: string
   barcodes?: Array<{ value: string }>
+  /** New products only: quantity on hand, posted as stock in the same request. */
+  opening_stock?: string
 }
 
 export interface NewVariant {
@@ -130,9 +132,17 @@ export const inventoryApi = {
       description?: string
       tags?: string[]
       attributes?: Json
+      /** Where opening stock goes; the default location when left out. */
+      location_id?: string
       variants: NewVariant[]
     }
-  ) => request<Product>(token, "/products", { method: "POST", body: JSON.stringify(body) }),
+  ) =>
+    // return=minimal: the sheet only needs the new id, so skip re-reading the whole product.
+    request<{ id: string }>(token, "/products", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { Prefer: "return=minimal" },
+    }),
   updateProduct: (token: string, id: string, body: Partial<{ name: string; code: string | null; description: string | null; status: string; tags: string[]; attributes: Json }>) =>
     request<Product>(token, `/products/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   deleteProduct: (token: string, id: string) =>

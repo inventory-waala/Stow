@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { CheckIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { useRef, useState } from "react"
+import { CheckIcon, PlusIcon, Trash2Icon, WandSparklesIcon } from "lucide-react"
 
 import { schemaToFields } from "@/lib/inventory/schema-builder"
 import type { VariantType } from "@/lib/inventory/types"
@@ -22,27 +22,38 @@ export const parseSizes = (text: string) => {
   return out
 }
 
+/** Columns of a size row; one more when opening stock is taken. */
+const gridCols = (withStock?: boolean) =>
+  withStock
+    ? "grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_1fr_0.8fr_auto]"
+    : "grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_1fr_auto]"
+
 function SizeRow({
   prefix,
   i,
   label,
   disabled,
+  withStock,
   onRemove,
 }: {
   prefix: string
   i: number
   label: string
   disabled?: boolean
+  withStock?: boolean
   onRemove?: () => void
 }) {
   return (
-    <div className="grid grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_1fr_auto] items-center gap-2 px-3 py-1.5">
+    <div className={`grid ${gridCols(withStock)} items-center gap-2 px-3 py-1.5`}>
       <span className="truncate text-sm font-medium">{label}</span>
       <input type="hidden" name={`${prefix}[sizes][${i}][label]`} value={label} />
       <Input name={`${prefix}[sizes][${i}][cost_price]`} placeholder="—" inputMode="decimal" disabled={disabled} aria-label={`${label} cost price`} className="h-8" />
       <Input name={`${prefix}[sizes][${i}][sell_price]`} placeholder="—" inputMode="decimal" disabled={disabled} aria-label={`${label} sell price`} className="h-8" />
       <Input name={`${prefix}[sizes][${i}][sku]`} placeholder="Optional" maxLength={128} disabled={disabled} aria-label={`${label} SKU`} className="h-8" />
       <BarcodeInput name={`${prefix}[sizes][${i}][barcode]`} placeholder="Scan…" disabled={disabled} aria-label={`${label} barcode`} inputClassName="h-8" />
+      {withStock ? (
+        <Input name={`${prefix}[sizes][${i}][opening_stock]`} placeholder="0" inputMode="decimal" disabled={disabled} aria-label={`${label} opening stock`} className="h-8" />
+      ) : null}
       {onRemove ? (
         <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${label}`} disabled={disabled} onClick={onRemove}>
           <Trash2Icon className="size-4" />
@@ -50,6 +61,61 @@ function SizeRow({
       ) : (
         <span className="w-8" />
       )}
+    </div>
+  )
+}
+
+/** "Red / XL" -> "RED-XL": a readable SKU suggestion from the variant and size. */
+const skuPart = (s: string) =>
+  s
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/gi, "-")
+    .replace(/^-+|-+$/g, "")
+    .toUpperCase()
+    .slice(0, 24)
+
+/**
+ * Fills every size row at once: one cost and sell price for all, and SKUs for
+ * the rows that have none. Rows stay editable afterwards. The inputs are
+ * uncontrolled, so this writes to them directly.
+ */
+function FillAll({
+  box,
+  variantName,
+  disabled,
+}: {
+  box: React.RefObject<HTMLDivElement | null>
+  variantName: () => string
+  disabled?: boolean
+}) {
+  const [cost, setCost] = useState("")
+  const [sell, setSell] = useState("")
+  const inputs = (field: string) =>
+    Array.from(box.current?.querySelectorAll<HTMLInputElement>(`input[name$="[${field}]"]`) ?? [])
+  const apply = () => {
+    if (cost.trim()) inputs("cost_price").forEach((el) => (el.value = cost.trim()))
+    if (sell.trim()) inputs("sell_price").forEach((el) => (el.value = sell.trim()))
+  }
+  const fillSkus = () => {
+    const base = skuPart(variantName())
+    const labels = inputs("label")
+    inputs("sku").forEach((el, i) => {
+      if (el.value.trim()) return
+      const label = labels[i]?.value ?? ""
+      el.value = [base, label === "Default" ? "" : skuPart(label)].filter(Boolean).join("-")
+    })
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <span>Same for all:</span>
+      <Input value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Cost" inputMode="decimal" disabled={disabled} aria-label="Cost price for all" className="h-7 w-20" />
+      <Input value={sell} onChange={(e) => setSell(e.target.value)} placeholder="Sell" inputMode="decimal" disabled={disabled} aria-label="Sell price for all" className="h-7 w-20" />
+      <Button type="button" variant="outline" size="sm" className="h-7 rounded-full" disabled={disabled || (!cost.trim() && !sell.trim())} onClick={apply}>
+        Apply
+      </Button>
+      <Button type="button" variant="ghost" size="sm" className="h-7 rounded-full" disabled={disabled} onClick={fillSkus}>
+        <WandSparklesIcon className="size-3.5" /> Fill empty SKUs
+      </Button>
     </div>
   )
 }
@@ -65,14 +131,18 @@ export function VariantForm({
   variantTypes,
   disabled,
   title,
+  withStock,
   onRemove,
 }: {
   prefix: string
   variantTypes: VariantType[]
   disabled?: boolean
   title?: string
+  /** New products only: adds an opening stock column to each size row. */
+  withStock?: boolean
   onRemove?: () => void
 }) {
+  const box = useRef<HTMLDivElement>(null)
   const [typeId, setTypeId] = useState("")
   const [selected, setSelected] = useState<string[]>([])
   const [free, setFree] = useState<string[]>([])
@@ -95,18 +165,19 @@ export function VariantForm({
 
   const rows = single ? ["Default"] : strict ? selected : free
   const header = (
-    <div className="grid grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_1fr_auto] items-center gap-2 border-b border-border/70 bg-secondary/40 px-3 py-1.5 text-xs text-muted-foreground">
+    <div className={`grid ${gridCols(withStock)} items-center gap-2 border-b border-border/70 bg-secondary/40 px-3 py-1.5 text-xs text-muted-foreground`}>
       <span>{axis ?? (single ? "Unit" : "Option")}</span>
       <span>Cost price</span>
       <span>Sell price</span>
       <span>SKU</span>
       <span>Barcode</span>
+      {withStock ? <span>In stock</span> : null}
       <span className="w-8" />
     </div>
   )
 
   return (
-    <div className="grid gap-3 rounded-xl border border-border/70 bg-secondary/40 p-3">
+    <div ref={box} className="grid gap-3 rounded-xl border border-border/70 bg-secondary/40 p-3">
       {title || onRemove ? (
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium text-muted-foreground">{title}</span>
@@ -211,6 +282,10 @@ export function VariantForm({
           </>
         )}
 
+        {rows.length > 1 ? (
+          <FillAll box={box} variantName={() => box.current?.querySelector<HTMLInputElement>(`input[name="${prefix}[name]"]`)?.value ?? ""} disabled={disabled} />
+        ) : null}
+
         {rows.length ? (
           <div className="overflow-hidden rounded-lg border border-border/70 bg-card">
             {header}
@@ -222,6 +297,7 @@ export function VariantForm({
                   i={i}
                   label={label}
                   disabled={disabled}
+                  withStock={withStock}
                   onRemove={!strict && !single ? () => setFree((f) => f.filter((x) => x !== label)) : undefined}
                 />
               ))}
