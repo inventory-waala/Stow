@@ -25,6 +25,20 @@ export interface MovementRequest {
   reason?: string;
 }
 
+export interface ReceiptRequest {
+  reference_type: string;
+  reference_id: string;
+  to_location_id?: string;
+  reason?: string;
+  lines: { size_id: string; quantity: string }[];
+}
+
+export interface ReceiptResponse {
+  receipt: { id: string };
+  replayed: boolean;
+  movements: number;
+}
+
 /**
  * Thin HTTP client for inventory-service. Calls carry the caller's own bearer
  * token, so inventory applies its own tenant and permission checks; this
@@ -38,11 +52,14 @@ export interface MovementRequest {
 export class InventoryClient {
   private readonly logger = new Logger(InventoryClient.name);
   private readonly baseUrl: string;
+  private readonly timeoutMs: number;
 
   constructor(config: ConfigService) {
     this.baseUrl = (
       config.get<string>('INVENTORY_SERVICE_URL') ?? 'http://localhost:3002'
     ).replace(/\/$/, '');
+    // Without a timeout a hung inventory-service holds the request open forever.
+    this.timeoutMs = Number(config.get('INVENTORY_TIMEOUT_MS') ?? 10_000);
   }
 
   /** Resolves a stock unit so its names can be denormalised onto the document. */
@@ -56,6 +73,15 @@ export class InventoryClient {
 
   async createMovement(body: MovementRequest, token: string): Promise<unknown> {
     return this.request<unknown>('POST', '/stock/movements', token, body);
+  }
+
+  /**
+   * Posts every line of a receipt in one call. inventory-service records the
+   * receipt under (reference_type, reference_id) once, so a retry after a
+   * timeout replays as a no-op instead of adding the stock twice.
+   */
+  async createReceipt(body: ReceiptRequest, token: string): Promise<ReceiptResponse> {
+    return this.request<ReceiptResponse>('POST', '/stock/receipts', token, body);
   }
 
   private async request<T>(
@@ -73,6 +99,7 @@ export class InventoryClient {
           ...(body ? { 'content-type': 'application/json' } : {}),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (err: any) {
       // Connection refused, DNS failure, timeout: inventory-service is down.

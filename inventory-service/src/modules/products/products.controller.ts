@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Param,
   Patch,
   Post,
@@ -10,7 +11,8 @@ import {
 } from '@nestjs/common';
 import { Protected } from '../../auth/protected.decorator';
 import { Perm } from '../../auth/decorators/permissions.decorator';
-import { Tenant } from '../../auth/decorators/tenant.decorator';
+import { CurrentUser, Tenant } from '../../auth/decorators/tenant.decorator';
+import { AuthUser } from '../../auth/auth-user';
 import { ProductsService } from './products.service';
 import {
   CreateProductDto,
@@ -36,8 +38,15 @@ export class ProductsController {
 
   @Protected(Perm.write)
   @Post()
-  create(@Tenant() tenantId: string, @Body() dto: CreateProductDto) {
-    return this.service.create(tenantId, dto);
+  create(
+    @Tenant() tenantId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CreateProductDto,
+    @Headers('prefer') prefer?: string,
+  ) {
+    // `Prefer: return=minimal` skips re-reading the whole product.
+    const minimal = /\breturn=minimal\b/i.test(prefer ?? '');
+    return this.service.create(tenantId, dto, user, minimal);
   }
 
   @Protected(Perm.write)

@@ -1,4 +1,7 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { Prisma } from '../../generated/prisma/client';
+
+const D = Prisma.Decimal;
 
 export interface StockTotals {
   quantity: string;
@@ -25,12 +28,12 @@ export async function summarizeStock(
     _sum: { quantity: true, reserved: true },
   });
   for (const r of rows) {
-    const quantity = r._sum.quantity ?? 0;
-    const reserved = r._sum.reserved ?? 0;
+    const quantity = new D(r._sum.quantity ?? 0);
+    const reserved = new D(r._sum.reserved ?? 0);
     out.set(r.size_id, {
       quantity: quantity.toString(),
       reserved: reserved.toString(),
-      available: Number(quantity) - Number(reserved) + '',
+      available: quantity.minus(reserved).toString(),
     });
   }
   return out;
@@ -45,11 +48,12 @@ export function totalsFor(
 
 /** Adds up per-size totals into a variant- or product-level total. */
 export function sumTotals(list: StockTotals[]): StockTotals {
-  let q = 0;
-  let r = 0;
+  // Decimal, not Number: Decimal(18,4) sums must not pick up float error.
+  let q = new D(0);
+  let r = new D(0);
   for (const t of list) {
-    q += Number(t.quantity);
-    r += Number(t.reserved);
+    q = q.plus(t.quantity);
+    r = r.plus(t.reserved);
   }
-  return { quantity: String(q), reserved: String(r), available: String(q - r) };
+  return { quantity: q.toString(), reserved: r.toString(), available: q.minus(r).toString() };
 }

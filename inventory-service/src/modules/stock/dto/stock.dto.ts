@@ -1,4 +1,8 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsEnum,
@@ -7,6 +11,7 @@ import {
   IsString,
   Matches,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
 import { IsJsonObject } from '../../../common/json.decorator';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
@@ -69,6 +74,53 @@ export class CreateMovementDto {
   @IsOptional()
   @IsDateString()
   occurred_at?: string;
+}
+
+/** One line of a bulk receipt: how much of one size came in. */
+export class ReceiptLineDto {
+  @IsString()
+  size_id: string;
+
+  @IsNumberString()
+  @Matches(POSITIVE_DECIMAL, { message: 'quantity must be a positive decimal' })
+  quantity: string;
+
+  /** Anything the document wants kept on this line's ledger row (unit cost, batch). */
+  @IsOptional()
+  @IsJsonObject()
+  payload?: Record<string, unknown>;
+}
+
+/**
+ * Posts several IN lines in one transaction. `reference_type` +
+ * `reference_id` identify the document and make the call idempotent: a
+ * second call with the same pair posts nothing and returns `replayed: true`.
+ */
+export class CreateReceiptDto {
+  @IsString()
+  @MaxLength(64)
+  reference_type: string;
+
+  @IsString()
+  @MaxLength(128)
+  reference_id: string;
+
+  /** Defaults to the tenant's default location. */
+  @IsOptional()
+  @IsString()
+  to_location_id?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => ReceiptLineDto)
+  lines: ReceiptLineDto[];
 }
 
 export class ReservationDto {

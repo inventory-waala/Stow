@@ -55,6 +55,11 @@ export class CreateProductDto {
   @IsJsonObject()
   metadata?: Record<string, unknown>;
 
+  /** Where any sizes' `opening_stock` lands; defaults to the tenant's default location. */
+  @IsOptional()
+  @IsString()
+  location_id?: string;
+
   /**
    * At least one. Each variant picks its own variant type and lists its
    * sizes; a product with no real variation has one variant with one size.

@@ -298,3 +298,20 @@ model StockMovement {
   @@index([tenant_id, reference_type, reference_id])
   @@map("stock_movements")
 }
+
+// One row per document whose stock was posted in bulk (a purchase receipt, an
+// opening balance). The unique key makes posting idempotent: a retried or
+// double-submitted receipt finds its row and posts nothing a second time.
+model StockReceipt {
+  id             String   @id @default(cuid())
+  tenant_id      String
+  reference_type String
+  reference_id   String
+  location_id    String
+  line_count     Int
+  actor_id       String?
+  created_at     DateTime @default(now())
+
+  @@unique([tenant_id, reference_type, reference_id])
+  @@map("stock_receipts")
+}
