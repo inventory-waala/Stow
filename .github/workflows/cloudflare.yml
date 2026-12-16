@@ -80,8 +80,6 @@ jobs:
       DRY_RUN: ${{ github.event_name == 'pull_request' }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      # Inlined into the web app's browser code at build time.
-      NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
     steps:
       - name: Check Cloudflare secrets
         id: secrets
@@ -106,6 +104,18 @@ jobs:
 
       - if: steps.secrets.outputs.ok == 'true'
         run: npm ci
+
+      # The web app's public URL, built into its browser code. Only exported
+      # when the repository variable is set: an empty value would override the
+      # app's own localhost default and break `new URL()` at build time.
+      - name: Set build-time variables
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+        run: |
+          if [[ -n "$SITE_URL" ]]; then
+            echo "NEXT_PUBLIC_SITE_URL=$SITE_URL" >> "$GITHUB_ENV"
+          fi
 
       # Generates Prisma clients and builds anything the app depends on.
       - name: Build dependencies
