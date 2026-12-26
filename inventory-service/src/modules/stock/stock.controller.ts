@@ -6,6 +6,7 @@ import { AuthUser } from '../../auth/auth-user';
 import { StockService } from './stock.service';
 import {
   CreateMovementDto,
+  CreateReceiptDto,
   ListMovementsDto,
   ListStockDto,
   ReservationDto,
@@ -42,6 +43,17 @@ export class StockController {
     @Body() dto: CreateMovementDto,
   ) {
     return this.service.move(tenantId, user, dto);
+  }
+
+  /** Bulk IN for one document; idempotent on reference_type + reference_id. */
+  @Protected(Perm.adjust)
+  @Post('stock/receipts')
+  receive(
+    @Tenant() tenantId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CreateReceiptDto,
+  ) {
+    return this.service.receive(tenantId, user, dto);
   }
 
   @Protected(Perm.write)

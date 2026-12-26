@@ -51,6 +51,27 @@ export class ProductSchemaService {
     return type;
   }
 
+  /**
+   * Loads every variant type a request names in one query. Throws 404 when
+   * any id is unknown to this tenant.
+   */
+  async resolveVariantTypes(
+    tenantId: string,
+    ids: Array<string | null | undefined>,
+  ): Promise<Map<string, VariantType>> {
+    const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+    const out = new Map<string, VariantType>();
+    if (!wanted.length) return out;
+    const rows = await this.prisma.variantType.findMany({
+      where: { id: { in: wanted }, tenant_id: tenantId },
+    });
+    for (const r of rows) out.set(r.id, r);
+    if (out.size !== wanted.length) {
+      throw new NotFoundException('Variant type not found');
+    }
+    return out;
+  }
+
   axisOf(type: TypeLike | null | undefined): Axis | null {
     if (!type?.axis_key) return null;
     const props = ((type.attribute_schema as Record<string, unknown>)?.properties ?? {}) as SchemaProps;

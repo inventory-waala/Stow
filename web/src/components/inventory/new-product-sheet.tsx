@@ -1,17 +1,21 @@
 "use client"
 
-import { useActionState, useEffect, useState } from "react"
+import { useActionState, useEffect, useState, useTransition } from "react"
 import Link from "next/link"
 import { CheckCircle2Icon, PlusIcon } from "lucide-react"
 
 import { createProductAction, type ActionState } from "@/lib/inventory/actions"
-import type { VariantType } from "@/lib/inventory/types"
+import type { Location, VariantType } from "@/lib/inventory/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { FormAlert } from "./primitives"
+import { BarcodeInput } from "./scanner/barcode-input"
 import { SchemaFields } from "./schema-fields"
+import { SelectField } from "./select-field"
 import { VariantForm } from "./variant-form"
 
 /** The last product created in this sheet session, shown above a fresh form. */
@@ -39,7 +43,7 @@ function CreatedNotice({ state, onDismiss }: { state: ActionState; onDismiss: ()
  * a row: the form remounts empty (new `session`) and the success is shown
  * above it with a link to the product.
  */
-export function NewProductSheet({ variantTypes }: { variantTypes: VariantType[] }) {
+export function NewProductSheet({ variantTypes, locations = [] }: { variantTypes: VariantType[]; locations?: Location[] }) {
   const [open, setOpen] = useState(false)
   const [session, setSession] = useState(0)
   const [created, setCreated] = useState<ActionState>(undefined)
@@ -66,6 +70,7 @@ export function NewProductSheet({ variantTypes }: { variantTypes: VariantType[] 
       <NewProductForm
         key={session}
         variantTypes={variantTypes}
+        locations={locations}
         created={created}
         onCreated={(state) => {
           setCreated(state)
@@ -77,20 +82,63 @@ export function NewProductSheet({ variantTypes }: { variantTypes: VariantType[] 
   )
 }
 
+/** The one stock line of a product that has no sizes or colours. */
+function SimpleUnitFields({ disabled }: { disabled?: boolean }) {
+  // Posted as one untyped variant with a single "Default" size, the same
+  // shape the server builds for a single unit.
+  const p = "variants[0]"
+  return (
+    <div className="grid gap-4">
+      <input type="hidden" name={`${p}[name]`} value="Default" />
+      <input type="hidden" name={`${p}[sizes][0][label]`} value="Default" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-2">
+          <Label htmlFor="np-sell">Selling price</Label>
+          <Input id="np-sell" name={`${p}[sizes][0][sell_price]`} inputMode="decimal" placeholder="0.00" disabled={disabled} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="np-cost">Cost price</Label>
+          <Input id="np-cost" name={`${p}[sizes][0][cost_price]`} inputMode="decimal" placeholder="Optional" disabled={disabled} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="np-stock">In stock now</Label>
+          <Input id="np-stock" name={`${p}[sizes][0][opening_stock]`} inputMode="decimal" placeholder="0" disabled={disabled} />
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-2">
+          <Label htmlFor="np-sku">SKU</Label>
+          <Input id="np-sku" name={`${p}[sizes][0][sku]`} maxLength={128} placeholder="Optional" disabled={disabled} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="np-barcode">Barcode</Label>
+          <BarcodeInput id="np-barcode" name={`${p}[sizes][0][barcode]`} placeholder="Scan or type" disabled={disabled} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function NewProductForm({
   variantTypes,
+  locations,
   created,
   onCreated,
   onDismiss,
 }: {
   variantTypes: VariantType[]
+  locations: Location[]
   created: ActionState
   onCreated: (state: ActionState) => void
   onDismiss: () => void
 }) {
   const [state, action, pending] = useActionState(createProductAction, undefined)
+  const [, startTransition] = useTransition()
+  // Most products are a single item; sizes and colours are opt-in.
+  const [hasOptions, setHasOptions] = useState(false)
   const [rows, setRows] = useState<number[]>([0])
   const [nextRow, setNextRow] = useState(1)
+  const defaultLocation = locations.find((l) => l.is_default) ?? locations[0]
 
   // A successful create hands the result to the sheet, which remounts this form empty.
   useEffect(() => {
@@ -100,10 +148,20 @@ function NewProductForm({
 
   return (
     <SheetContent className="w-full overflow-y-auto sm:max-w-2xl!">
-      <form action={action} className="flex h-full flex-col">
+      <form
+        // Submitting through onSubmit, not the form's action, keeps what was
+        // typed on screen when the server sends back an error; React clears a
+        // form after its action runs.
+        onSubmit={(e) => {
+          e.preventDefault()
+          const fd = new FormData(e.currentTarget)
+          startTransition(() => action(fd))
+        }}
+        className="flex h-full flex-col"
+      >
         <SheetHeader>
           <SheetTitle>New product</SheetTitle>
-          <SheetDescription>Name it, add any properties it should carry, then the variants it comes in — each with its own type.</SheetDescription>
+          <SheetDescription>Name it, price it and say how many you have. Turn on sizes or colours if it comes in more than one.</SheetDescription>
         </SheetHeader>
 
         <div className="grid gap-5 px-4 pb-4">
@@ -115,59 +173,92 @@ function NewProductForm({
             <Input id="np-name" name="name" required maxLength={200} disabled={pending} autoFocus placeholder="Product name" />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="np-code">Code</Label>
-              <Input id="np-code" name="code" maxLength={128} disabled={pending} placeholder="Optional, e.g. PRD-001" />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="np-tags">Tags</Label>
-              <Input id="np-tags" name="tags" disabled={pending} placeholder="Comma separated, e.g. bestseller, seasonal" />
-            </div>
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2">
+            <Label htmlFor="np-options" className="text-sm font-normal">
+              Comes in sizes, colours or other options
+            </Label>
+            <Switch id="np-options" checked={hasOptions} onCheckedChange={setHasOptions} disabled={pending} />
           </div>
 
-          <div className="grid gap-2">
-            <Label>Properties</Label>
-            <SchemaFields
-              name="attr"
-              schema={undefined}
-              disabled={pending}
-              emptyHint="Anything this product should carry — brand, HSN code, material. Optional."
-            />
-          </div>
-
-          <div className="grid gap-3">
-            <div className="flex items-center justify-between">
-              <Label>Variants</Label>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="rounded-full"
-                disabled={pending}
-                onClick={() => {
-                  setRows((r) => [...r, nextRow])
-                  setNextRow((n) => n + 1)
-                }}
-              >
-                <PlusIcon className="size-3.5" />
-                Add variant
-              </Button>
+          {hasOptions ? (
+            <div className="grid gap-3">
+              <div className="flex items-center justify-between">
+                <Label>Variants</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-full"
+                  disabled={pending}
+                  onClick={() => {
+                    setRows((r) => [...r, nextRow])
+                    setNextRow((n) => n + 1)
+                  }}
+                >
+                  <PlusIcon className="size-3.5" />
+                  Add variant
+                </Button>
+              </div>
+              <p className="-mt-2 text-xs text-muted-foreground">
+                A variant is a named version, like a colour, a style or a pack. Its variant type decides what it records and which field splits its stock.
+              </p>
+              {rows.map((id, i) => (
+                <VariantForm
+                  key={id}
+                  prefix={`variants[${id}]`}
+                  variantTypes={variantTypes}
+                  disabled={pending}
+                  title={`Variant ${i + 1}`}
+                  withStock
+                  onRemove={rows.length > 1 ? () => setRows((r) => r.filter((x) => x !== id)) : undefined}
+                />
+              ))}
             </div>
-            <p className="-mt-2 text-xs text-muted-foreground">
-              A variant is a named version — a colour, a style, a pack. Its variant type decides what it records and which field splits its stock.
-            </p>
-            {rows.map((id, i) => (
-              <VariantForm
-                key={id}
-                prefix={`variants[${id}]`}
-                variantTypes={variantTypes}
+          ) : (
+            <SimpleUnitFields disabled={pending} />
+          )}
+
+          {locations.length > 1 ? (
+            <div className="grid gap-2">
+              <Label htmlFor="np-location">Stock is at</Label>
+              <SelectField
+                id="np-location"
+                name="location_id"
+                defaultValue={defaultLocation?.id}
                 disabled={pending}
-                title={`Variant ${i + 1}`}
-                onRemove={rows.length > 1 ? () => setRows((r) => r.filter((x) => x !== id)) : undefined}
+                options={locations.map((l) => ({ value: l.id, label: l.name }))}
               />
-            ))}
-          </div>
+            </div>
+          ) : null}
+
+          <details className="group rounded-lg border border-border/70 px-3 py-2">
+            <summary className="cursor-pointer text-sm text-muted-foreground">More details: code, tags, description, properties</summary>
+            <div className="grid gap-4 pt-3">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="np-code">Code</Label>
+                  <Input id="np-code" name="code" maxLength={128} disabled={pending} placeholder="Optional, e.g. PRD-001" />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="np-tags">Tags</Label>
+                  <Input id="np-tags" name="tags" disabled={pending} placeholder="Comma separated, e.g. bestseller, seasonal" />
+                </div>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="np-description">Description</Label>
+                <Textarea id="np-description" name="description" maxLength={4000} rows={3} disabled={pending} placeholder="Optional" />
+              </div>
+              <div className="grid gap-2">
+                <Label>Properties</Label>
+                <SchemaFields
+                  name="attr"
+                  schema={undefined}
+                  disabled={pending}
+                  emptyHint="Anything this product should carry, like brand, HSN code or material. Optional."
+                />
+              </div>
+            </div>
+          </details>
         </div>
 
         <SheetFooter className="mt-auto">

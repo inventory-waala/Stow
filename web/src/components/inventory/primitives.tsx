@@ -22,7 +22,7 @@ export function FormAlert({ state }: { state: ActionState }) {
       ) : (
         <CircleCheckIcon className="mt-0.5 size-4 shrink-0" />
       )}
-      <span>{state.error ?? state.success}</span>
+      <span className="whitespace-pre-line">{state.error ?? state.success}</span>
     </div>
   )
 }

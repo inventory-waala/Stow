@@ -385,32 +385,40 @@ export class PurchasesService {
 
     const locationId = dto.location_id ?? existing.location_id ?? undefined;
 
-    for (const item of existing.items) {
-      await this.inventory.createMovement(
-        {
+    // One call for the whole order. The receipt is keyed on the order id, so
+    // a retry after a partial failure or timeout cannot add the stock twice.
+    const result = await this.inventory.createReceipt(
+      {
+        reference_type: 'purchase',
+        reference_id: existing.id,
+        to_location_id: locationId,
+        reason: `Received on purchase order ${existing.invoice_no}`,
+        lines: existing.items.map((item) => ({
           size_id: item.size_id,
-          type: 'IN',
           quantity: item.quantity.toString(),
-          to_location_id: locationId,
-          reference_type: 'purchase',
-          reference_id: existing.id,
-          reason: `Received on purchase order ${existing.invoice_no}`,
-        },
-        token,
-      );
-    }
+        })),
+      },
+      token,
+    );
 
+    // Only the first caller flips the status; a concurrent receive finds
+    // stock_posted_at already set and leaves the row alone.
     const now = new Date();
-    const updated = await this.prisma.purchaseOrder.update({
-      where: { id },
+    await this.prisma.purchaseOrder.updateMany({
+      where: { id, tenant_id: tenantId, stock_posted_at: null },
       data: {
         status: 'RECEIVED',
         received_at: now,
         stock_posted_at: now,
         ...(locationId ? { location_id: locationId } : {}),
       },
-      include: PURCHASE_INCLUDE,
     });
+    const updated = await this.findOrFail(tenantId, id);
+    if (result.replayed) {
+      this.logger.warn(
+        `Purchase order ${existing.invoice_no} was already received in inventory; no stock added again`,
+      );
+    }
     this.logger.log(
       `Received purchase order ${existing.invoice_no} (${existing.items.length} lines)`,
     );
@@ -451,9 +459,11 @@ export class PurchasesService {
   private async resolveItems(items: PurchaseItemDto[], token: string) {
     const unique = [...new Set(items.map((i) => i.size_id))];
     const lookups = new Map<string, Awaited<ReturnType<typeof this.inventory.getSize>>>();
-    for (const sizeId of unique) {
-      lookups.set(sizeId, await this.inventory.getSize(sizeId, token));
-    }
+    // Looked up together rather than one after another.
+    const sizes = await Promise.all(
+      unique.map((sizeId) => this.inventory.getSize(sizeId, token)),
+    );
+    unique.forEach((sizeId, i) => lookups.set(sizeId, sizes[i]));
     return items.map((item) => {
       const size = lookups.get(item.size_id)!;
       return {

@@ -18,6 +18,7 @@ import { BarcodeType, ProductStatus } from '../../../../generated/prisma/client'
 
 /** Decimal columns travel as strings so no precision is lost in JSON. */
 const DECIMAL = /^-?\d{1,14}(\.\d{1,4})?$/;
+const POSITIVE_DECIMAL = /^\d{1,14}(\.\d{1,4})?$/;
 
 export class CreateBarcodeDto {
   @IsString()
@@ -89,6 +90,15 @@ export class CreateSizeDto {
   @ValidateNested({ each: true })
   @Type(() => CreateBarcodeDto)
   barcodes?: CreateBarcodeDto[];
+
+  /**
+   * Product create only: quantity on hand to post as an IN movement in the
+   * same transaction, at the product's `location_id` (or the default).
+   */
+  @IsOptional()
+  @IsNumberString()
+  @Matches(POSITIVE_DECIMAL, { message: 'opening_stock must be a non-negative decimal' })
+  opening_stock?: string;
 }
 
 export class UpdateSizeDto {

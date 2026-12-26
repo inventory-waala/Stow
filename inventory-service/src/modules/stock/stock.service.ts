@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -10,6 +11,7 @@ import { LocationsService } from '../locations/locations.service';
 import { AuthUser } from '../../auth/auth-user';
 import {
   CreateMovementDto,
+  CreateReceiptDto,
   ListMovementsDto,
   ListStockDto,
   ReservationDto,
@@ -20,6 +22,23 @@ import { Prisma } from '../../../generated/prisma/client';
 type Tx = Prisma.TransactionClient;
 type Decimal = Prisma.Decimal;
 const D = Prisma.Decimal;
+
+/** One IN line for postIn: a size and the amount that came in. */
+export interface InLine {
+  size_id: string;
+  quantity: string | Decimal;
+  payload?: Record<string, unknown>;
+}
+
+export interface PostInArgs {
+  tenantId: string;
+  actorId?: string;
+  locationId: string;
+  lines: InLine[];
+  reference_type?: string;
+  reference_id?: string;
+  reason?: string;
+}
 
 interface LockedLevel {
   id: string;
@@ -165,6 +184,37 @@ export class StockService {
     await this.assertSize(tenantId, dto.size_id);
     const plan = await this.plan(tenantId, dto);
 
+    // An IN can never break the invariants (nothing goes below zero or below
+    // what is reserved), so it needs no row lock: one atomic upsert adds the
+    // quantity whether or not the stock row exists yet.
+    if (dto.type === 'IN') {
+      return this.prisma.$transaction(async (tx) => {
+        const [level] = await this.addToLevels(tx, tenantId, plan.to!, [
+          { size_id: dto.size_id, quantity: plan.delta },
+        ]);
+        const movement = await tx.stockMovement.create({
+          data: {
+            tenant_id: tenantId,
+            size_id: dto.size_id,
+            type: 'IN',
+            quantity: plan.delta,
+            to_location_id: plan.to,
+            actor_id: actor.id,
+            reference_type: dto.reference_type,
+            reference_id: dto.reference_id,
+            reason: dto.reason,
+            payload: (dto.payload ?? {}) as Prisma.InputJsonValue,
+            occurred_at: dto.occurred_at ? new Date(dto.occurred_at) : undefined,
+          },
+        });
+        const levels = await tx.stockLevel.findMany({
+          where: { id: level.id },
+          include: { location: { select: { id: true, code: true, name: true } } },
+        });
+        return { movement, levels };
+      });
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const ids = [plan.from, plan.to].filter(Boolean) as string[];
       const levelIds = await Promise.all(
@@ -243,6 +293,104 @@ export class StockService {
       });
       return { movement, levels };
     });
+  }
+
+  /**
+   * Posts a whole receipt (a purchase order, an opening balance) in one
+   * transaction. Idempotent on (reference_type, reference_id): a retry or a
+   * double submit finds the existing receipt and posts nothing again.
+   */
+  async receive(tenantId: string, actor: AuthUser, dto: CreateReceiptDto) {
+    const locationId = await this.resolveLocation(tenantId, dto.to_location_id);
+    const result = await this.prisma.$transaction((tx) =>
+      this.postIn(tx, {
+        tenantId,
+        actorId: actor.id,
+        locationId,
+        lines: dto.lines,
+        reference_type: dto.reference_type,
+        reference_id: dto.reference_id,
+        reason: dto.reason,
+      }),
+    );
+    return result;
+  }
+
+  /**
+   * Adds every line to stock at one location inside the caller's
+   * transaction: one tenant check for all sizes, one upsert for all stock
+   * rows, one insert for all ledger rows. With a reference it also claims a
+   * stock_receipts row first, so the same document is never posted twice.
+   */
+  async postIn(tx: Tx, args: PostInArgs) {
+    const { tenantId, locationId, lines } = args;
+    if (!lines.length) {
+      throw new BadRequestException('A receipt needs at least one line');
+    }
+    const parsed = lines.map((l) => {
+      const quantity = new D(l.quantity);
+      if (quantity.lte(0)) {
+        throw new BadRequestException('Every line needs a quantity > 0');
+      }
+      return { ...l, quantity };
+    });
+
+    let receipt: { id: string } | null = null;
+    if (args.reference_type && args.reference_id) {
+      const ref = {
+        tenant_id: tenantId,
+        reference_type: args.reference_type,
+        reference_id: args.reference_id,
+      };
+      // ON CONFLICT DO NOTHING: a concurrent duplicate waits on the unique
+      // index, then inserts nothing, instead of aborting this transaction.
+      const claimed = await tx.stockReceipt.createMany({
+        data: [
+          {
+            ...ref,
+            location_id: locationId,
+            line_count: parsed.length,
+            actor_id: args.actorId,
+          },
+        ],
+        skipDuplicates: true,
+      });
+      const row = await tx.stockReceipt.findUniqueOrThrow({
+        where: { tenant_id_reference_type_reference_id: ref },
+      });
+      if (claimed.count === 0) {
+        return { receipt: row, replayed: true, movements: 0, levels: [] };
+      }
+      receipt = row;
+    }
+
+    const sizeIds = [...new Set(parsed.map((l) => l.size_id))];
+    const found = await tx.size.findMany({
+      where: { id: { in: sizeIds }, tenant_id: tenantId, deleted_at: null },
+      select: { id: true },
+    });
+    if (found.length !== sizeIds.length) {
+      const known = new Set(found.map((f) => f.id));
+      const missing = sizeIds.filter((id) => !known.has(id));
+      throw new NotFoundException(`Size not found: ${missing.join(', ')}`);
+    }
+
+    const levels = await this.addToLevels(tx, tenantId, locationId, parsed);
+    const created = await tx.stockMovement.createMany({
+      data: parsed.map((l) => ({
+        tenant_id: tenantId,
+        size_id: l.size_id,
+        type: 'IN' as const,
+        quantity: l.quantity,
+        to_location_id: locationId,
+        actor_id: args.actorId,
+        reference_type: args.reference_type,
+        reference_id: args.reference_id,
+        reason: args.reason,
+        payload: (l.payload ?? {}) as Prisma.InputJsonValue,
+      })),
+    });
+    return { receipt, replayed: false, movements: created.count, levels };
   }
 
   async reserve(tenantId: string, dto: ReservationDto) {
@@ -370,7 +518,8 @@ export class StockService {
     }
   }
 
-  private async resolveLocation(tenantId: string, id?: string) {
+  /** The given location (checked against the tenant), or the tenant's default. */
+  async resolveLocation(tenantId: string, id?: string) {
     if (!id) return (await this.locations.ensureDefault(tenantId)).id;
     return (await this.locations.get(tenantId, id)).id;
   }
@@ -399,6 +548,38 @@ export class StockService {
       select: { id: true },
     });
     return row.id;
+  }
+
+  /**
+   * Adds quantities to (size, location) stock rows in one statement, creating
+   * rows that don't exist yet. Lines for the same size are summed first, and
+   * rows are written in size order so concurrent receipts take their row
+   * locks in the same order and cannot deadlock.
+   */
+  private async addToLevels(
+    tx: Tx,
+    tenantId: string,
+    locationId: string,
+    lines: Array<{ size_id: string; quantity: string | Decimal }>,
+  ) {
+    const bySize = new Map<string, Decimal>();
+    for (const l of lines) {
+      bySize.set(l.size_id, (bySize.get(l.size_id) ?? new D(0)).plus(l.quantity));
+    }
+    const sizeIds = [...bySize.keys()].sort();
+    const ids = sizeIds.map(() => randomUUID());
+    const quantities = sizeIds.map((id) => bySize.get(id)!.toString());
+    return tx.$queryRaw<{ id: string; size_id: string; quantity: string }[]>`
+      INSERT INTO "${Prisma.raw(DB_SCHEMA)}"."stock_levels"
+        (id, tenant_id, size_id, location_id, quantity, updated_at)
+      SELECT u.id, ${tenantId}, u.size_id, ${locationId}, u.quantity, CURRENT_TIMESTAMP
+      FROM unnest(${ids}::text[], ${sizeIds}::text[], ${quantities}::numeric[])
+        AS u(id, size_id, quantity)
+      ORDER BY u.size_id
+      ON CONFLICT (size_id, location_id) DO UPDATE
+        SET quantity = "stock_levels".quantity + EXCLUDED.quantity,
+            updated_at = CURRENT_TIMESTAMP
+      RETURNING id, size_id, quantity::text AS quantity`;
   }
 
   private async lock(tx: Tx, ids: string[]) {

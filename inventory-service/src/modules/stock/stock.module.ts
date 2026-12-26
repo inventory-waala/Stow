@@ -7,5 +7,6 @@ import { LocationsModule } from '../locations/locations.module';
   imports: [LocationsModule],
   controllers: [StockController],
   providers: [StockService],
+  exports: [StockService],
 })
 export class StockModule {}
