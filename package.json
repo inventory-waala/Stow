@@ -6,17 +6,10 @@
   "workspaces": [
     "analytics-service",
     "api-gateway",
-    "audit-service",
     "auth-service",
-    "customer-service",
     "event-processor",
     "inventory-service",
-    "notification-service",
-    "organization-service",
-    "product-service",
-    "subscription-service",
     "transaction-service",
-    "vault-service",
     "vendor-service",
     "web"
   ],
