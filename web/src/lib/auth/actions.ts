@@ -237,12 +237,18 @@ export async function forgotPasswordAction(
   if (!z.email().safeParse(email).success) {
     return { error: "Enter a valid email" }
   }
+  let resetToken: string | undefined
   try {
-    await authApi.forgotPassword(email)
+    ;({ resetToken } = await authApi.forgotPassword(email))
   } catch (err) {
     return { error: toMessage(err, "Request failed") }
   }
-  return { success: "If that email exists, a reset link has been sent." }
+  // auth-service emails the reset link. Outside production it also returns
+  // the raw token so the flow can be completed without a mailbox.
+  return {
+    success: "If that email exists, a reset link has been sent.",
+    resetToken: process.env.NODE_ENV !== "production" ? resetToken : undefined,
+  }
 }
 
 export async function resetPasswordAction(

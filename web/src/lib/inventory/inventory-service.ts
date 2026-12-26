@@ -1,6 +1,7 @@
 import { INVENTORY_SERVICE_URL } from "./config"
 import type {
   Barcode,
+  Category,
   Json,
   Location,
   Movement,
@@ -117,6 +118,11 @@ export const inventoryApi = {
     request<Location>(token, "/locations", { method: "POST", body: JSON.stringify(body) }),
   deleteLocation: (token: string, id: string) =>
     request<{ id: string }>(token, `/locations/${id}`, { method: "DELETE" }),
+
+  // ── Categories ───────────────────────────────────────────────────────
+  categories: (token: string) => request<Category[]>(token, "/categories"),
+  createCategory: (token: string, body: { slug: string; name: string; description?: string; parent_id?: string; attributes?: Json }) =>
+    request<Category>(token, "/categories", { method: "POST", body: JSON.stringify(body) }),
 
   // ── Products ─────────────────────────────────────────────────────────
   products: (token: string, params: { q?: string; status?: string; limit?: number; offset?: number } = {}) =>

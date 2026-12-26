@@ -173,8 +173,10 @@ export const authApi = {
       { method: "POST", body: JSON.stringify({ response }) }
     ),
 
+  // resetToken comes back outside production only, so the flow can be walked
+  // without a mailbox; see forgotPassword in auth-service.
   forgotPassword: (email: string) =>
-    authRequest<{ message: string }>("/auth/forgot-password", {
+    authRequest<{ message: string; resetToken?: string }>("/auth/forgot-password", {
       method: "POST",
       body: JSON.stringify({ email }),
     }),

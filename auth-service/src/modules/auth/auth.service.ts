@@ -264,10 +264,19 @@ export class AuthService implements IAuthService {
       throw new BadRequestException('Invalid or expired password reset token');
     }
 
-    const salt = await bcrypt.genSalt(15);
+    // Same cost factor as registration (users.service.ts), so a reset password
+    // is not hashed to a different strength than the one it replaces.
+    const salt = await bcrypt.genSalt(
+      Number(process.env.BCRYPT_SALT_ROUNDS || 15),
+    );
 
     const hashedPassword = await bcrypt.hash(newPassword, salt);
     await this.usersRepository.updatePassword(userId, hashedPassword);
+
+    // A reset is the remedy for an account someone else has got into, so the
+    // sessions minted under the old password have to stop working too --
+    // otherwise they keep a working refresh token and the reset buys nothing.
+    await this.tokenService.revokeAllUserTokens(userId);
 
     return { message: 'Password has been changed successfully' };
   }
