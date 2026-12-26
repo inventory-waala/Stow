@@ -13,6 +13,11 @@ import {
   GenerateRefreshTokenDto,
   TokenValidationResponseDto,
 } from './dto/token.service.dto';
+import {
+  EMAIL_VERIFICATION_TTL_MS,
+  PASSWORD_RESET_TTL_MS,
+  REFRESH_TOKEN_TTL_MS,
+} from '../../shared/token-ttl';
 
 @Injectable()
 export class TokensService implements ITokenService {
@@ -32,7 +37,7 @@ export class TokensService implements ITokenService {
       .update(refreshToken)
       .digest('hex');
     const expiresAt =
-      data.expires_at || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      data.expires_at || new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
     await this.tokensRepository.createRefreshToken({
       token: hashedToken,
       user_id: data.user_id,
@@ -122,7 +127,7 @@ export class TokensService implements ITokenService {
       .digest('hex');
 
     // Set 24 hours expiry for email verification
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
 
     await this.emailVerificationRepository.createToken({
       user_id: userId,
@@ -168,7 +173,7 @@ export class TokensService implements ITokenService {
       .digest('hex');
 
     // 1-hour expiry for password resets
-    const expiresAt = new Date(Date.now() + 1 * 60 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
 
     // Invalidate any old ones first
     await this.tokensRepository.deleteUserPasswordResetTokens(userId);

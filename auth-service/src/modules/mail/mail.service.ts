@@ -1,101 +1,77 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as nodemailer from 'nodemailer';
-import type { Transporter } from 'nodemailer';
-import { renderEmail } from './mail.templates';
-
-/** "an admin", "a manager" -- role names are written by whoever made them. */
-function withArticle(role: string): string {
-  return `${/^[aeiou]/i.test(role) ? 'an' : 'a'} ${role}`;
-}
+import {
+  EMAIL_VERIFICATION_TTL_MS,
+  INVITE_TTL_MS,
+  PASSWORD_RESET_TTL_MS,
+  toMinutes,
+} from '../../shared/token-ttl';
 
 /**
- * Outbound email. Transport is configured from env:
+ * Identity mail, sent through cpms-service.
  *
- *   MAIL_SERVICE   nodemailer "well-known service" (e.g. gmail). Optional.
- *   MAIL_HOST / MAIL_PORT / MAIL_SECURE   explicit SMTP; used when MAIL_SERVICE is unset.
- *   MAIL_USER / MAIL_PASSWORD             SMTP credentials (Gmail: an App Password).
- *   MAIL_FROM                             From header; defaults to MAIL_USER.
- *   APP_URL                               Web app origin used to build links.
+ * This service no longer talks to SMTP. It mints the token, builds the link
+ * and hands both to cpms-service, which owns the wording and the transport.
+ * The method names and signatures are unchanged from the nodemailer version,
+ * so the three callers (users, auth, team) did not have to move.
  *
- * With no MAIL_USER the service runs in "log only" mode so local development
- * never needs real SMTP credentials — the link is printed to the service log.
+ * Nothing here throws. All three callers invoke these with `void` — a rejected
+ * promise would be an unhandled rejection, which terminates the process on
+ * current Node. More to the point, a mail outage must never fail registration
+ * or a password reset: the token is already in the database, so a user whose
+ * email did not arrive can ask for another one.
+ *
+ * Config:
+ *   CPMS_SERVICE_URL   defaults to http://localhost:3005
+ *   INTERNAL_API_KEY   shared secret; must match cpms-service's
+ *   CPMS_TIMEOUT_MS    defaults to 5000
+ *   APP_URL            web origin used to build links
  */
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
-  private readonly transporter: Transporter | null;
-  private readonly from: string;
+  private readonly baseUrl: string;
+  private readonly apiKey: string;
+  private readonly timeoutMs: number;
   private readonly appUrl: string;
-  private readonly brand = 'Stow';
 
   constructor(private readonly config: ConfigService) {
-    const user = config.get<string>('MAIL_USER');
-    const pass = config.get<string>('MAIL_PASSWORD');
-    this.from = config.get<string>('MAIL_FROM') ?? user ?? 'no-reply@localhost';
+    this.baseUrl = (
+      config.get<string>('CPMS_SERVICE_URL') ?? 'http://localhost:3005'
+    ).replace(/\/+$/, '');
+    this.apiKey = config.get<string>('INTERNAL_API_KEY') ?? '';
+    this.timeoutMs = Number(config.get<string>('CPMS_TIMEOUT_MS')) || 5000;
     this.appUrl = (
       config.get<string>('APP_URL') ?? 'http://localhost:3000'
     ).replace(/\/+$/, '');
 
-    if (!user || !pass) {
-      this.transporter = null;
+    if (!this.apiKey) {
       this.logger.warn(
-        'MAIL_USER/MAIL_PASSWORD not set — emails will be logged, not sent.',
+        'INTERNAL_API_KEY not set — cpms-service will reject every send. Email will be logged instead.',
       );
-      return;
     }
-
-    const service = config.get<string>('MAIL_SERVICE');
-    this.transporter = nodemailer.createTransport(
-      service
-        ? { service, auth: { user, pass } }
-        : {
-            host: config.get<string>('MAIL_HOST'),
-            port: Number(config.get<string>('MAIL_PORT') ?? 587),
-            secure: config.get<string>('MAIL_SECURE') === 'true',
-            auth: { user, pass },
-          },
-    );
   }
 
+  /** True when this service has what it needs to reach cpms-service. */
   get isConfigured(): boolean {
-    return this.transporter !== null;
+    return this.apiKey !== '';
   }
 
   async sendVerificationEmail(to: string, token: string): Promise<void> {
     const link = `${this.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
-    await this.send({
+    await this.post('verify-email', {
       to,
-      subject: `Verify your ${this.brand} email`,
       link,
-      html: renderEmail({
-        brand: this.brand,
-        title: 'Verify your email address',
-        intro: `Thanks for signing up for ${this.brand}. Confirm your email address to activate your account.`,
-        cta: 'Verify email',
-        link,
-        footer:
-          'This link expires in 24 hours. If you did not create an account, you can ignore this email.',
-      }),
+      expires_in_minutes: toMinutes(EMAIL_VERIFICATION_TTL_MS),
     });
   }
 
   async sendPasswordResetEmail(to: string, token: string): Promise<void> {
     const link = `${this.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
-    await this.send({
+    await this.post('password-reset', {
       to,
-      subject: `Reset your ${this.brand} password`,
       link,
-      html: renderEmail({
-        brand: this.brand,
-        title: 'Reset your password',
-        intro:
-          'We received a request to reset the password for your account. Choose a new one using the button below.',
-        cta: 'Reset password',
-        link,
-        footer:
-          'This link expires in 1 hour. If you did not request a reset, no action is needed.',
-      }),
+      expires_in_minutes: toMinutes(PASSWORD_RESET_TTL_MS),
     });
   }
 
@@ -105,50 +81,64 @@ export class MailService {
     context: { workspace: string; inviter: string; role: string },
   ): Promise<void> {
     const link = `${this.appUrl}/invite?token=${encodeURIComponent(token)}`;
-    await this.send({
+    await this.post('invitation', {
       to,
-      subject: `${context.inviter} invited you to ${context.workspace}`,
       link,
-      html: renderEmail({
-        brand: this.brand,
-        title: `Join ${context.workspace}`,
-        intro: `${context.inviter} has invited you to ${context.workspace} on ${this.brand} as ${withArticle(context.role)}. Accept below to get access.`,
-        cta: 'Accept invitation',
-        link,
-        footer:
-          'This invitation expires in 7 days. If you were not expecting it, you can ignore this email.',
-      }),
+      expires_in_minutes: toMinutes(INVITE_TTL_MS),
+      ...context,
     });
   }
 
   /**
-   * Never throws: a mail outage must not fail registration or password reset.
-   * Failures are logged with enough context to diagnose.
+   * Never throws. On any failure the link is written to this service's log,
+   * which is what the old dry-run mode did — local development stays workable
+   * with cpms-service stopped.
    */
-  private async send(msg: {
-    to: string;
-    subject: string;
-    html: string;
-    link: string;
-  }): Promise<void> {
-    if (!this.transporter) {
-      this.logger.log(
-        `[mail:dry-run] to=${msg.to} subject="${msg.subject}"\n  ${msg.link}`,
-      );
+  private async post(
+    route: string,
+    body: Record<string, unknown>,
+  ): Promise<void> {
+    const url = `${this.baseUrl}/messages/${route}`;
+
+    if (!this.apiKey) {
+      this.logger.log(`[mail:no-key] ${route} to=${body.to}\n  ${body.link}`);
       return;
     }
+
     try {
-      await this.transporter.sendMail({
-        from: this.from,
-        to: msg.to,
-        subject: msg.subject,
-        html: msg.html,
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-key': this.apiKey,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
-      this.logger.log(`Sent "${msg.subject}" to ${msg.to}`);
+
+      if (!res.ok) {
+        const detail = await res.text().catch(() => '');
+        this.logger.error(
+          `cpms-service rejected ${route} for ${body.to}: ${res.status} ${detail.slice(0, 300)}`,
+        );
+        this.logger.log(`[mail:undelivered] ${route}\n  ${body.link}`);
+        return;
+      }
+
+      const result: any = await res.json().catch(() => ({}));
+      if (result?.dry_run) {
+        // cpms has no SMTP credentials; it logged the message on its side.
+        this.logger.log(`[mail:dry-run via cpms] ${route} to=${body.to}`);
+      } else {
+        this.logger.log(`Sent ${route} to ${body.to}`);
+      }
     } catch (err: any) {
-      this.logger.error(
-        `Failed to send "${msg.subject}" to ${msg.to}: ${err?.message ?? err}`,
-      );
+      const reason =
+        err?.name === 'TimeoutError'
+          ? `no response in ${this.timeoutMs}ms`
+          : (err?.message ?? String(err));
+      this.logger.error(`cpms-service unreachable at ${url}: ${reason}`);
+      this.logger.log(`[mail:undelivered] ${route}\n  ${body.link}`);
     }
   }
 }

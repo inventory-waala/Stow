@@ -10,6 +10,7 @@ import * as crypto from 'crypto';
 import { InviteStatus } from '../../../generated/prisma/enums';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
+import { INVITE_TTL_MS } from '../../shared/token-ttl';
 import {
   isKnownPermission,
   LOCKED_ROLE_NAMES,
@@ -39,8 +40,6 @@ import {
  * workspace holding both "Packer" and "packer" is two roles that read as one.
  */
 const ROLE_NAME_SHAPE = /^[a-z][a-z0-9 -]*$/;
-
-const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const roleSelect = {
   id: true,
@@ -595,7 +594,7 @@ export class TeamService {
     ]);
 
     // Fire-and-forget, like the other mail this service sends: MailService
-    // never throws, and the invitation exists whether or not SMTP answers.
+    // never throws, and the invitation exists whether or not cpms-service answers.
     void this.mail.sendInviteEmail(invite.email, rawToken, {
       workspace: tenant?.name ?? 'a workspace',
       inviter: inviter?.name?.trim() || inviter?.email || 'A teammate',
