@@ -18,6 +18,7 @@ import { StatusBadge } from "@/components/commerce/status-badge"
 import { OrderStatusActions, StockActions } from "@/components/orders/order-actions"
 import { RepriceBox } from "@/components/orders/reprice-box"
 import { IS_REPRICEABLE } from "@/lib/orders/types"
+import { formatDate } from "@/lib/format/date"
 
 export async function generateMetadata({ params }: PageProps<"/orders/[id]">) {
   const { id } = await params
@@ -51,9 +52,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
             <StatusBadge status={o.status} />
           </span>
         }
-        description={`${o.customer?.name ?? "Unknown customer"} · ${new Date(
-          o.order_date
-        ).toLocaleDateString()}`}
+        description={`${o.customer?.name ?? "Unknown customer"} · ${formatDate(o.order_date)}`}
         action={
           <Link
             href="/orders"

@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/table"
 import { EmptyRow } from "@/components/inventory/primitives"
 import { MemberActions } from "@/components/team/member-actions"
+import { formatDate } from "@/lib/format/date"
 
 /**
  * Only the statuses worth interrupting the row for. An active, verified member
@@ -146,7 +147,7 @@ export function MembersTable({
                     canManage ? "" : "pr-5"
                   )}
                 >
-                  {new Date(member.joined_at).toLocaleDateString()}
+                  {formatDate(member.joined_at)}
                 </TableCell>
                 {canManage ? (
                   <TableCell className="pr-5 text-right">
