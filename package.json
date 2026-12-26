@@ -43,11 +43,10 @@
     "smol-toml": "^1.9.0",
     "follow-redirects": "^1.16.1",
     "multer": "^2.5.0",
+    "effect": "^3.22.6",
+    "mysql2": "^3.24.7",
     "minimatch@^10": {
       "brace-expansion": "^5.0.12"
-    },
-    "@nestjs/platform-express": {
-      "multer": "2.5.0"
     }
   },
   "packageManager": "npm@10.9.9"
