@@ -1,5 +1,7 @@
 import { getLocations, getProducts, getVariantTypes } from "@/lib/inventory/data"
 import { PageHeader } from "@/components/layout/page-header"
+import { DEFAULT_MODEL } from "@/lib/inventory/import/provider"
+import { ExcelImportSheet } from "@/components/inventory/excel-import-sheet"
 import { NewProductSheet } from "@/components/inventory/new-product-sheet"
 import { Panel, ServiceNotice } from "@/components/inventory/primitives"
 import { ProductSearch, ProductsTable } from "@/components/inventory/products-table"

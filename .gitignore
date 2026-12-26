@@ -23,7 +23,7 @@ node_modules/
 
 
 
-.nx/cache
-.nx/workspace-data
+# Turborepo cache
+.turbo
 # playwright-cli session snapshots
 .playwright-cli/
