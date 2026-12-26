@@ -76,6 +76,7 @@ model Supplier {
   deleted_at DateTime?
 
   purchases PurchaseOrder[]
+  expenses  Expense[]
 
   @@unique([tenant_id, code])
   @@unique([tenant_id, gstin])
@@ -92,14 +93,14 @@ model PurchaseOrder {
   status      PurchaseStatus @default(DRAFT)
   order_date  DateTime
 
-  subtotal Decimal @default(0) @db.Decimal(18, 4)
+  subtotal           Decimal      @default(0) @db.Decimal(18, 4)
   /// Sum of every row in `deductions`. Derived, kept as a column so bills can
   /// be filtered and totalled on discount given without joining.
-  discount       Decimal @default(0) @db.Decimal(18, 4)
-  taxable_amount Decimal @default(0) @db.Decimal(18, 4)
-  cgst           Decimal @default(0) @db.Decimal(18, 4)
-  sgst           Decimal @default(0) @db.Decimal(18, 4)
-  igst           Decimal @default(0) @db.Decimal(18, 4)
+  discount           Decimal      @default(0) @db.Decimal(18, 4)
+  taxable_amount     Decimal      @default(0) @db.Decimal(18, 4)
+  cgst               Decimal      @default(0) @db.Decimal(18, 4)
+  sgst               Decimal      @default(0) @db.Decimal(18, 4)
+  igst               Decimal      @default(0) @db.Decimal(18, 4)
   /// Signed difference between the rounded and unrounded payable, so
   /// `total_amount` always equals the sum of its parts.
   round_off          Decimal      @default(0) @db.Decimal(18, 4)
@@ -114,8 +115,8 @@ model PurchaseOrder {
 
   /// Where received stock lands in inventory-service; null uses that tenant's
   /// default location.
-  location_id String?
-  received_at DateTime?
+  location_id     String?
+  received_at     DateTime?
   /// Set once the IN movements have been accepted by inventory-service. Makes
   /// receiving idempotent: a second RECEIVED transition cannot double the stock.
   stock_posted_at DateTime?
@@ -210,4 +211,67 @@ model PurchaseDeduction {
   @@index([purchase_id])
   @@index([tenant_id, code])
   @@map("purchase_deductions")
+}
+
+/// How an expense was settled. Informational: no ledger or reconciliation
+/// hangs off it yet, it is here so the figure can be traced back to a payment.
+enum PaymentMethod {
+  CASH
+  BANK
+  UPI
+  CARD
+  CHEQUE
+  OTHER
+}
+
+/// A cost that is not stock. Rent, salaries, freight, utilities -- anything
+/// that belongs in the books but never enters inventory, which is what
+/// separates this from PurchaseOrder.
+///
+/// Tax is optional by design: most expenses are entered as a single figure, so
+/// `amount` alone is a complete record and the GST columns stay at zero. They
+/// exist so an expense that does carry input credit can be entered in full
+/// rather than forcing a schema change later.
+model Expense {
+  id        String @id @default(cuid())
+  tenant_id String
+
+  expense_date DateTime
+  /// Free text rather than an enum: tenants name their own cost heads, and a
+  /// new one should not need a migration. The UI suggests the common ones.
+  category     String
+  description  String?
+
+  /// The pre-tax figure, and the only amount most expenses will carry.
+  amount       Decimal @default(0) @db.Decimal(18, 4)
+  cgst         Decimal @default(0) @db.Decimal(18, 4)
+  sgst         Decimal @default(0) @db.Decimal(18, 4)
+  igst         Decimal @default(0) @db.Decimal(18, 4)
+  /// amount + cgst + sgst + igst, held as a column so a period can be totalled
+  /// and filtered on what was actually paid without recomputing every row.
+  total_amount Decimal @default(0) @db.Decimal(18, 4)
+  currency     String  @default("INR")
+
+  payment_method PaymentMethod @default(CASH)
+  /// Cheque number, UPI reference, bill number -- whatever identifies it.
+  reference_no   String?
+
+  /// Set only when the money went to someone already on the supplier list;
+  /// most expenses have no counterparty worth recording. SetNull, not Restrict:
+  /// losing a supplier must not take the expense out of the books with it.
+  supplier_id String?
+  notes       String?
+
+  /// auth-service user id of whoever recorded it.
+  created_by String?
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  deleted_at DateTime?
+
+  supplier Supplier? @relation(fields: [supplier_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id, expense_date])
+  @@index([tenant_id, category])
+  @@index([supplier_id])
+  @@map("expenses")
 }
