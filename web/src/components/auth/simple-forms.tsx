@@ -51,6 +51,20 @@ export function ForgotPasswordForm() {
           {pending ? "Sending..." : "Send reset link"}
         </Button>
       </form>
+      {state?.resetToken ? (
+        <div className="mt-5 rounded-2xl border border-dashed border-border p-4 text-sm">
+          <p className="font-medium">Development mode</p>
+          <p className="mt-1 text-muted-foreground">
+            Email delivery is logged, not sent.{" "}
+            <Link
+              className="text-foreground underline underline-offset-4"
+              href={`/reset-password?token=${encodeURIComponent(state.resetToken)}`}
+            >
+              Choose a new password now
+            </Link>
+          </p>
+        </div>
+      ) : null}
       {backToLogin}
     </FormShell>
   )
