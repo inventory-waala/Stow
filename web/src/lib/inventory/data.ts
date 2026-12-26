@@ -46,6 +46,7 @@ export const getProducts = cache((params: { q?: string; status?: string } = {}) 
 export const getProduct = cache((id: string) => load((t) => inventoryApi.product(t, id)))
 export const getVariantTypes = cache(() => load((t) => inventoryApi.variantTypes(t)))
 export const getLocations = cache(() => load((t) => inventoryApi.locations(t)))
+export const getCategories = cache(() => load((t) => inventoryApi.categories(t)))
 export const getMovements = cache((params: { variant?: string; product?: string; limit?: number } = {}) =>
   load((t) => inventoryApi.movements(t, { limit: 50, ...params }))
 )
