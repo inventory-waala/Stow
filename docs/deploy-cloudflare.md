@@ -1,6 +1,6 @@
 # Deploying to Cloudflare
 
-Each app deploys to Cloudflare on its own, from GitHub Actions. Apps move over one at a time: an app joins the deploy pipeline once its folder has a `wrangler.jsonc` and a `deploy` script. Until then the pipeline skips it.
+Each app deploys to Cloudflare on its own, from GitHub Actions. `cloudflare.yml` replaces the earlier single `deploy.yml`, which ran `wrangler deploy` from the repository root and so failed: the root is a workspace, not an app. Apps move over one at a time: an app joins the deploy pipeline once its folder has a `wrangler.jsonc` and a `deploy` script. Until then the pipeline skips it.
 
 ## What runs when
 
@@ -44,8 +44,9 @@ The existing Cloudflare Git integration (the "Workers Builds: stow" check) fails
 
 - `web/wrangler.jsonc` and `web/open-next.config.ts` configure the Worker. `npm run preview --workspace web` runs the Cloudflare build locally.
 - Set `AUTH_SERVICE_URL`, `INVENTORY_SERVICE_URL`, `VENDOR_SERVICE_URL` and `TRANSACTION_SERVICE_URL` as variables on the `stow-web` Worker in the Cloudflare dashboard. `keep_vars` stops a deploy from removing them.
+- For Import from Excel, add `OPENAI_API_KEY` as a secret on the `stow-web` Worker (and `OPENAI_MODEL` as a variable if you want another model).
 - `src/proxy.ts` runs as Node.js middleware. OpenNext supports that, but marks it experimental on Cloudflare, so test sign-in and token refresh after the first deploy.
-- OpenNext needs Next.js 16.4.5 or later. `main`'s lockfile still pins Next.js 16.3, so this setup relies on the Turborepo change, which moves it to 16.5.2.
+- OpenNext needs Next.js 16.4.5 or later. The lockfile pins 16.5.3; don't let it drop back below 16.4.5.
 
 ### NestJS services
 
