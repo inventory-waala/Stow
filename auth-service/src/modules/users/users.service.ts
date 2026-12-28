@@ -71,7 +71,7 @@ export class UsersService implements IUsersService {
     }
 
     // Fire-and-forget: MailService never throws, and registration must not
-    // wait on SMTP round-trips.
+    // wait on the round-trip to cpms-service.
     void this.mailService.sendVerificationEmail(
       newUser.email,
       verificationToken,

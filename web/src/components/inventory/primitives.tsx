@@ -2,6 +2,7 @@ import { CircleAlertIcon, CircleCheckIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import type { ActionState } from "@/lib/inventory/actions"
+import { LOCALE } from "@/lib/format/locale"
 
 /** Inline result of a server action: one line, error or success. */
 export function FormAlert({ state }: { state: ActionState }) {
@@ -109,7 +110,7 @@ export function OptionsText({ options }: { options: Record<string, unknown> }) {
 export function fmtQty(v: string | number | null | undefined) {
   if (v === null || v === undefined || v === "") return "—"
   const n = Number(v)
-  return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 4 }) : String(v)
+  return Number.isFinite(n) ? n.toLocaleString(LOCALE, { maximumFractionDigits: 4 }) : String(v)
 }
 
 export function fmtMoney(v: string | null | undefined, currency = "INR") {
@@ -117,7 +118,7 @@ export function fmtMoney(v: string | null | undefined, currency = "INR") {
   const n = Number(v)
   if (!Number.isFinite(n)) return v
   try {
-    return n.toLocaleString(undefined, { style: "currency", currency, maximumFractionDigits: 2 })
+    return n.toLocaleString(LOCALE, { style: "currency", currency, maximumFractionDigits: 2 })
   } catch {
     return `${currency} ${n}`
   }

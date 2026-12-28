@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { EmptyRow, SizeText, fmtQty } from "./primitives"
+import { formatDateTime } from "@/lib/format/date"
 
 const TYPE_CLASS: Record<MovementType, string> = {
   IN: "bg-brand-soft text-brand",
@@ -27,8 +28,7 @@ const TYPE_LABEL: Record<MovementType, string> = {
 }
 
 function when(iso: string) {
-  const d = new Date(iso)
-  return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+  return formatDateTime(iso)
 }
 
 export function MovementsTable({ items, showProduct = true }: { items: Movement[]; showProduct?: boolean }) {

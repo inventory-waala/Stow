@@ -16,6 +16,7 @@ import {
 import { fmtMoney, fmtQty, Panel, ServiceNotice } from "@/components/inventory/primitives"
 import { StatusBadge } from "@/components/commerce/status-badge"
 import { ReceiveBox, StatusActions } from "@/components/purchases/purchase-actions"
+import { formatDate } from "@/lib/format/date"
 
 export async function generateMetadata({ params }: PageProps<"/purchases/[id]">) {
   const { id } = await params
@@ -49,9 +50,7 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
             <StatusBadge status={po.status} />
           </span>
         }
-        description={`${po.supplier?.name ?? "Unknown supplier"} · ${new Date(
-          po.order_date
-        ).toLocaleDateString()}`}
+        description={`${po.supplier?.name ?? "Unknown supplier"} · ${formatDate(po.order_date)}`}
         action={
           <Link
             href="/purchases"

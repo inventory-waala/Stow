@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { FormAlert } from "@/components/inventory/primitives"
 import { SelectField } from "@/components/inventory/select-field"
+import { formatDateTime } from "@/lib/format/date"
 
 /**
  * Receiving is the only action that writes to inventory, so it is deliberately
@@ -34,7 +35,7 @@ export function ReceiveBox({
     return (
       <p className="text-sm text-muted-foreground">
         Received into stock on{" "}
-        {new Date(purchase.stock_posted_at).toLocaleString()}. The stock movements
+        {formatDateTime(purchase.stock_posted_at)}. The stock movements
         are on the inventory activity log, tagged to this order.
       </p>
     )

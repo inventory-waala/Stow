@@ -16,6 +16,7 @@ import {
 import { EmptyRow, fmtMoney } from "@/components/inventory/primitives"
 import { SelectField } from "@/components/inventory/select-field"
 import { StatusBadge } from "@/components/commerce/status-badge"
+import { formatDate } from "@/lib/format/date"
 
 export function PurchaseFilters({
   q,
@@ -123,7 +124,7 @@ export function PurchasesTable({ items }: { items: PurchaseOrder[] }) {
                 ) : null}
               </TableCell>
               <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                {new Date(po.order_date).toLocaleDateString()}
+                {formatDate(po.order_date)}
               </TableCell>
               <TableCell className="text-right font-mono tabular">
                 {po.items?.length ?? 0}

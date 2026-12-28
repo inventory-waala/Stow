@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { EmptyRow } from "@/components/inventory/primitives"
+import { formatDate } from "@/lib/format/date"
 
 export function InvitesTable({
   items,
@@ -59,7 +60,7 @@ export function InvitesTable({
                 <TableCell className="pl-5">
                   <span className="block font-medium">{invite.email}</span>
                   <span className="block text-xs text-muted-foreground">
-                    Sent {new Date(invite.created_at).toLocaleDateString()}
+                    Sent {formatDate(invite.created_at)}
                   </span>
                 </TableCell>
                 <TableCell className="capitalize">{invite.role.name}</TableCell>
@@ -72,7 +73,7 @@ export function InvitesTable({
                 >
                   {expired
                     ? "Expired"
-                    : new Date(invite.expires_at).toLocaleDateString()}
+                    : formatDate(invite.expires_at)}
                 </TableCell>
                 {canInvite ? (
                   <TableCell className="pr-5 text-right whitespace-nowrap">

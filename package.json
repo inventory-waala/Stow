@@ -6,17 +6,11 @@
   "workspaces": [
     "analytics-service",
     "api-gateway",
-    "audit-service",
     "auth-service",
-    "customer-service",
+    "cpms-service",
     "event-processor",
     "inventory-service",
-    "notification-service",
-    "organization-service",
-    "product-service",
-    "subscription-service",
     "transaction-service",
-    "vault-service",
     "vendor-service",
     "web"
   ],
@@ -33,6 +27,7 @@
     "start:inventory:dev": "turbo run dev --filter=inventory-service",
     "start:vendor:dev": "turbo run dev --filter=vendor-service",
     "start:transaction:dev": "turbo run dev --filter=transaction-service",
+    "start:cpms:dev": "turbo run dev --filter=cpms-service",
     "start:gateway:dev": "turbo run dev --filter=api-gateway"
   },
   "devDependencies": {
@@ -43,11 +38,10 @@
     "smol-toml": "^1.9.0",
     "follow-redirects": "^1.16.1",
     "multer": "^2.5.0",
+    "effect": "^3.22.6",
+    "mysql2": "^3.24.7",
     "minimatch@^10": {
       "brace-expansion": "^5.0.12"
-    },
-    "@nestjs/platform-express": {
-      "multer": "2.5.0"
     }
   },
   "packageManager": "npm@10.9.9"

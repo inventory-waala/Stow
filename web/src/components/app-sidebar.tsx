@@ -12,6 +12,7 @@ import {
   Settings2Icon,
   TruckIcon,
   UsersIcon,
+  WalletIcon,
 } from "lucide-react"
 
 import type { Tenant } from "@/lib/auth/auth-service"
@@ -28,13 +29,14 @@ import {
 } from "@/components/ui/sidebar"
 
 // Route map carried over from the previous app. Buy side (Purchases,
-// Suppliers) then sell side (Orders, Customers); Team and Reports are still
-// placeholders waiting on their services.
+// Suppliers, Expenses) then sell side (Orders, Customers); Team and Reports
+// are still placeholders waiting on their services.
 const navMain = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboardIcon },
   { title: "Inventory", url: "/inventory", icon: ArchiveIcon },
   { title: "Purchases", url: "/purchases", icon: ClipboardListIcon },
   { title: "Suppliers", url: "/suppliers", icon: TruckIcon },
+  { title: "Expenses", url: "/expenses", icon: WalletIcon },
   { title: "Orders", url: "/orders", icon: ReceiptIcon },
   { title: "Customers", url: "/customers", icon: BriefcaseIcon },
   { title: "Team", url: "/team", icon: UsersIcon },

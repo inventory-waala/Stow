@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { FormAlert } from "@/components/inventory/primitives"
 import { SelectField } from "@/components/inventory/select-field"
+import { formatDateTime } from "@/lib/format/date"
 
 /**
  * The stock lifecycle, laid out in the order it happens: confirm holds the
@@ -41,7 +42,7 @@ export function StockActions({
   if (order.stock_posted_at) {
     return (
       <p className="text-sm text-muted-foreground">
-        Shipped on {new Date(order.stock_posted_at).toLocaleString()}. The stock
+        Shipped on {formatDateTime(order.stock_posted_at)}. The stock
         movements are on the inventory activity log, tagged to this order.
       </p>
     )
@@ -77,7 +78,7 @@ export function StockActions({
 
       {order.reserved_at ? (
         <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
-          Stock reserved {new Date(order.reserved_at).toLocaleString()}. The lines
+          Stock reserved {formatDateTime(order.reserved_at)}. The lines
           cannot be edited while it is held.
         </p>
       ) : null}

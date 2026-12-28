@@ -1,3 +1,5 @@
+import { LOCALE } from "@/lib/format/locale"
+
 export type DiscountType = "NONE" | "PERCENT" | "AMOUNT"
 
 export interface PreviewLine {
@@ -146,7 +148,7 @@ function resolveRounding(total: number, mode: Rounding, precision: number): numb
 export function fmtAmount(value: number, currency = "INR"): string {
   if (!Number.isFinite(value)) return "—"
   try {
-    return value.toLocaleString(undefined, {
+    return value.toLocaleString(LOCALE, {
       style: "currency",
       currency,
       maximumFractionDigits: 2,
