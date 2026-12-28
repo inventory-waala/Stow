@@ -201,3 +201,82 @@
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* ── Brand loader ── */
+
+/*
+ * The Stow mark draws itself: box, then lid, then the thing being stowed
+ * drops in. Every path carries pathLength="1", so the dash maths below is in
+ * fractions of each stroke and owes nothing to the real geometry — the mark
+ * can be redrawn without retuning these.
+ */
+@keyframes stow-draw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  45%,
+  62% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+
+@keyframes stow-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes stow-dot {
+  0%,
+  40% {
+    opacity: 0;
+    transform: translateY(-25%) scale(0.3);
+  }
+  58%,
+  66% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0) scale(0.3);
+  }
+}
+
+@utility stow-loader-stroke {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: stow-draw 1.85s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@utility stow-loader-dot {
+  /* fill-box so the dot scales about itself, not the 24×24 viewBox corner. */
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: stow-dot 1.85s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+/*
+ * Anyone who has asked for less motion gets the finished mark, breathing.
+ * A loader that does not move at all reads as a failed load.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .stow-loader-stroke,
+  .stow-loader-dot {
+    animation: none;
+    opacity: 1;
+    stroke-dashoffset: 0;
+    transform: none;
+  }
+  .stow-loader-mark {
+    animation: stow-breathe 2s ease-in-out infinite;
+  }
+}
