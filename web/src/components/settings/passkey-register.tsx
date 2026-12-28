@@ -32,12 +32,18 @@ export function PasskeyRegister() {
       try {
         attestation = await startRegistration({ optionsJSON: options as never })
       } catch (err) {
+        // Keep the full error (and the RP ID we asked for) in the console:
+        // most failures here are a host/RP ID mismatch or an existing passkey.
+        console.error("Passkey registration failed", err, {
+          rpId: (options as { rp?: { id?: string } }).rp?.id,
+          host: window.location.host,
+        })
         setStatus("error")
         setMessage(
           err instanceof Error && err.name === "NotAllowedError"
             ? "Registration was cancelled."
-            : err instanceof Error && err.message
-              ? err.message
+            : err instanceof Error
+              ? `Your device could not create a passkey (${err.name}${err.message ? `: ${err.message}` : ""}).`
               : "Your device could not create a passkey."
         )
         return

@@ -47,7 +47,10 @@ export function LoginForm({
         // out); anything else, like a wrong RP ID for this host, is a real
         // failure the user should see rather than a button that does nothing.
         if (err instanceof Error && err.name !== "NotAllowedError") {
-          setPasskeyError(err.message || "Your device could not use a passkey.")
+          console.error("Passkey sign-in failed", err)
+          setPasskeyError(
+            `Your device could not use a passkey (${err.name}${err.message ? `: ${err.message}` : ""}).`
+          )
         }
         return
       }
