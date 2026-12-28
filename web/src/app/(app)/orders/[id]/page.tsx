@@ -5,15 +5,8 @@ import { ArrowLeftIcon } from "lucide-react"
 import { getOrder } from "@/lib/orders/data"
 import { getLocations } from "@/lib/inventory/data"
 import { PageHeader } from "@/components/layout/page-header"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import { fmtMoney, fmtQty, Panel, ServiceNotice } from "@/components/inventory/primitives"
+import { fmtMoney, Panel, ServiceNotice } from "@/components/inventory/primitives"
+import { LineItemsTable } from "@/components/commerce/line-items-table"
 import { StatusBadge } from "@/components/commerce/status-badge"
 import { OrderStatusActions, StockActions } from "@/components/orders/order-actions"
 import { RepriceBox } from "@/components/orders/reprice-box"
@@ -69,51 +62,22 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
           title="Lines"
           description={`${o.items.length} line${o.items.length === 1 ? "" : "s"}`}
         >
-          <div className="overflow-x-auto border-t border-border/70">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-5">Item</TableHead>
-                  <TableHead className="text-right">Qty</TableHead>
-                  <TableHead className="text-right">Rate</TableHead>
-                  <TableHead className="text-right">Discount</TableHead>
-                  <TableHead className="pr-5 text-right">Total</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {o.items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="pl-5">
-                      <span className="block font-medium">{item.product_name}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {item.variant_name}
-                        {item.size_label && item.size_label !== "Default"
-                          ? ` · ${item.size_label}`
-                          : ""}
-                        {item.sku ? ` · ${item.sku}` : ""}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular">
-                      {fmtQty(item.quantity)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular">
-                      {fmtMoney(item.rate, currency)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular">
-                      {item.discount_type === "NONE"
-                        ? "—"
-                        : item.discount_type === "PERCENT"
-                          ? `${Number(item.discount)}%`
-                          : fmtMoney(item.discount, currency)}
-                    </TableCell>
-                    <TableCell className="pr-5 text-right font-mono tabular">
-                      {fmtMoney(item.total, currency)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <LineItemsTable
+            currency={currency}
+            rateLabel="Rate"
+            items={o.items.map((item) => ({
+              id: item.id,
+              product_name: item.product_name,
+              variant_name: item.variant_name,
+              size_label: item.size_label,
+              sku: item.sku,
+              quantity: item.quantity,
+              rate: item.rate,
+              discount_type: item.discount_type,
+              discount: item.discount,
+              total: item.total,
+            }))}
+          />
 
           <dl className="space-y-1.5 border-t border-border/70 p-5 text-sm">
             <Figure label="Subtotal" value={fmtMoney(o.subtotal, currency)} />
