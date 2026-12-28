@@ -1,6 +1,6 @@
 import { getLocations, getProducts, getVariantTypes } from "@/lib/inventory/data"
 import { PageHeader } from "@/components/layout/page-header"
-import { DEFAULT_MODEL } from "@/lib/inventory/import/provider"
+import { configuredModel } from "@/lib/inventory/import/provider"
 import { ExcelImportSheet } from "@/components/inventory/excel-import-sheet"
 import { NewProductSheet } from "@/components/inventory/new-product-sheet"
 import { Panel, ServiceNotice } from "@/components/inventory/primitives"
@@ -25,6 +25,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
             <ScanStockBox products={products.ok ? products.data.items : []} locations={locs} />
             <QuickStockSheet products={products.ok ? products.data.items : []} locations={locs} />
             <NewProductSheet variantTypes={variantTypes.ok ? variantTypes.data : []} locations={locs} />
+            <ExcelImportSheet variantTypes={variantTypes.ok ? variantTypes.data : []} locations={locs} model={configuredModel()} />
           </div>
         }
       />

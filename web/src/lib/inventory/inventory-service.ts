@@ -1,4 +1,5 @@
 import { INVENTORY_SERVICE_URL } from "./config"
+import type { ImportPreview, ImportRequest, ImportResult } from "./import/apply"
 import type {
   Barcode,
   Category,
@@ -195,4 +196,12 @@ export const inventoryApi = {
   ) => request<{ movement: Movement; levels: StockLevel[] }>(token, "/stock/movements", { method: "POST", body: JSON.stringify(body) }),
   setReorder: (token: string, body: { size_id: string; location_id?: string; reorder_at: string | null }) =>
     request<StockLevel>(token, "/stock/reorder", { method: "PUT", body: JSON.stringify(body) }),
+
+  // ── Bulk import ──────────────────────────────────────────────────────
+  /** What an import would create and update, and every problem; writes nothing. */
+  previewImport: (token: string, body: ImportRequest) =>
+    request<ImportPreview>(token, "/imports/preview", { method: "POST", body: JSON.stringify(body) }),
+  /** Writes each product that previews clean, one transaction per product. */
+  applyImport: (token: string, body: ImportRequest) =>
+    request<ImportResult>(token, "/imports/apply", { method: "POST", body: JSON.stringify(body) }),
 }
