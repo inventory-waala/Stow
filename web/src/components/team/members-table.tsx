@@ -9,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, TableWrap } from "@/components/shared/mobile"
 import { EmptyRow } from "@/components/inventory/primitives"
 import { MemberActions } from "@/components/team/member-actions"
 import { formatDate } from "@/lib/format/date"
@@ -81,8 +82,76 @@ export function MembersTable({
     return <EmptyRow>Nobody here yet.</EmptyRow>
   }
 
+  const roleP = (member: TeamMember) => (
+    <div className="flex flex-wrap gap-1.5">
+      {member.roles.map((role) => (
+        <Pill
+          key={role.id}
+          className={cn(
+            "capitalize",
+            role.name === "owner"
+              ? "bg-brand-soft text-brand"
+              : "bg-secondary text-muted-foreground"
+          )}
+        >
+          {role.name}
+        </Pill>
+      ))}
+    </div>
+  )
+
   return (
-    <div className="overflow-x-auto border-t border-border/70">
+    <>
+      <CardList>
+        {items.map((member) => {
+          const status = STATUS[member.status]
+          return (
+            <Card key={member.user_id} className="space-y-2">
+              <CardTop>
+                <div className="flex min-w-0 items-center gap-3">
+                  <Avatar className="size-8 shrink-0 rounded-lg">
+                    <AvatarFallback className="rounded-lg bg-secondary text-xs font-medium">
+                      {initials(member.name, member.email)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="truncate font-medium">
+                        {member.name?.trim() || member.email}
+                      </span>
+                      {member.user_id === currentUserId ? (
+                        <Pill className="bg-brand-soft text-brand">You</Pill>
+                      ) : null}
+                      {status ? <Pill className={status.className}>{status.label}</Pill> : null}
+                    </div>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {member.email}
+                    </span>
+                  </div>
+                </div>
+                {canManage ? (
+                  <div className="-mr-2 shrink-0">
+                    <MemberActions
+                      member={member}
+                      roles={roles}
+                      isSelf={member.user_id === currentUserId}
+                    />
+                  </div>
+                ) : null}
+              </CardTop>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {roleP(member)}
+                <span className="text-xs text-muted-foreground">
+                  Joined {formatDate(member.joined_at)}
+                </span>
+              </div>
+            </Card>
+          )
+        })}
+      </CardList>
+
+      <TableWrap>
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -124,23 +193,7 @@ export function MembersTable({
                     </div>
                   </div>
                 </TableCell>
-                <TableCell>
-                  <div className="flex flex-wrap gap-1.5">
-                    {member.roles.map((role) => (
-                      <Pill
-                        key={role.id}
-                        className={cn(
-                          "capitalize",
-                          role.name === "owner"
-                            ? "bg-brand-soft text-brand"
-                            : "bg-secondary text-muted-foreground"
-                        )}
-                      >
-                        {role.name}
-                      </Pill>
-                    ))}
-                  </div>
-                </TableCell>
+                <TableCell>{roleP(member)}</TableCell>
                 <TableCell
                   className={cn(
                     "text-right text-sm text-muted-foreground",
@@ -163,6 +216,7 @@ export function MembersTable({
           })}
         </TableBody>
       </Table>
-    </div>
+      </TableWrap>
+    </>
   )
 }

@@ -15,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, TableWrap } from "@/components/shared/mobile"
 import { EmptyRow } from "@/components/inventory/primitives"
 import { formatDate } from "@/lib/format/date"
 
@@ -39,8 +40,67 @@ export function InvitesTable({
     })
   }
 
+  const buttons = (invite: TeamInvite, expired: boolean) => (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={pending}
+        className="rounded-full"
+        onClick={() => run(() => resendInviteAction(invite.id))}
+      >
+        {/* Resending issues a new token, which is also what
+            makes the old link stop working. */}
+        {expired ? "Send again" : "Resend"}
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={pending}
+        className="rounded-full text-destructive"
+        onClick={() => run(() => revokeInviteAction(invite.id))}
+      >
+        Withdraw
+      </Button>
+    </>
+  )
+
   return (
-    <div className="overflow-x-auto border-t border-border/70">
+    <>
+      <CardList>
+        {items.map((invite) => {
+          const expired = new Date(invite.expires_at) < new Date()
+          return (
+            <Card key={invite.id} className="space-y-2">
+              <CardTop>
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{invite.email}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Sent {formatDate(invite.created_at)}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-md bg-secondary px-2 py-0.5 text-xs font-medium capitalize">
+                  {invite.role.name}
+                </span>
+              </CardTop>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={cn(
+                    "text-xs",
+                    expired ? "text-destructive" : "text-muted-foreground"
+                  )}
+                >
+                  {expired ? "Expired" : `Expires ${formatDate(invite.expires_at)}`}
+                </span>
+                {canInvite ? <div className="-mr-2">{buttons(invite, expired)}</div> : null}
+              </div>
+            </Card>
+          )
+        })}
+      </CardList>
+
+      <TableWrap>
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -77,26 +137,7 @@ export function InvitesTable({
                 </TableCell>
                 {canInvite ? (
                   <TableCell className="pr-5 text-right whitespace-nowrap">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={pending}
-                      className="rounded-full"
-                      onClick={() => run(() => resendInviteAction(invite.id))}
-                    >
-                      {/* Resending issues a new token, which is also what
-                          makes the old link stop working. */}
-                      {expired ? "Send again" : "Resend"}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={pending}
-                      className="rounded-full text-destructive"
-                      onClick={() => run(() => revokeInviteAction(invite.id))}
-                    >
-                      Withdraw
-                    </Button>
+                    {buttons(invite, expired)}
                   </TableCell>
                 ) : null}
               </TableRow>
@@ -104,6 +145,7 @@ export function InvitesTable({
           })}
         </TableBody>
       </Table>
-    </div>
+      </TableWrap>
+    </>
   )
 }
