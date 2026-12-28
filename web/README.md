@@ -60,7 +60,7 @@ Pieces:
 | File | What |
 |---|---|
 | `public/manifest.webmanifest` | Name, icons, colours, `display: standalone`, opens at `/dashboard` |
-| `public/icons/*.png`, `src/app/apple-icon.png` | App icons (192, 512, maskable 512, iPhone 180), drawn from the Stow mark in `src/app/icon.svg` |
+| `public/icons/*.png`, `public/apple-touch-icon.png` | App icons (192, 512, maskable 512, iPhone 180), drawn from the Stow mark in `src/app/icon.svg`. Kept in `public/` so they're served as files, not bundled into the Worker |
 | `public/sw.js` | Service worker: caches only hashed `/_next/static/*` files and icons; pages, RSC payloads, `/api/*` and server actions always go to the network, so no signed-in data is ever served from a cache |
 | `public/offline.html` | Shown instead of the browser's error page when a page can't load |
 | `src/components/pwa/service-worker.tsx` | Registers the worker, production builds only |

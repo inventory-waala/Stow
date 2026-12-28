@@ -39,9 +39,11 @@ export const metadata: Metadata = {
     images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
   },
   twitter: { card: "summary_large_image" },
-  // Installable app (PWA). Icons live in public/icons; the iPhone home-screen
-  // icon is app/apple-icon.png.
+  // Installable app (PWA). Icons live in public/. The iPhone home-screen icon
+  // is a static file rather than app/apple-icon.png, which Next would bundle
+  // into the Cloudflare Worker.
   applicationName: "Stow",
+  icons: { apple: "/apple-touch-icon.png" },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
