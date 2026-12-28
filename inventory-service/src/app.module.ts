@@ -10,6 +10,7 @@ import { ProductsModule } from './modules/products/products.module';
 import { VariantsModule } from './modules/variants/variants.module';
 import { LocationsModule } from './modules/locations/locations.module';
 import { StockModule } from './modules/stock/stock.module';
+import { ImportsModule } from './modules/imports/imports.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -29,6 +30,7 @@ import { HealthController } from './health.controller';
     VariantsModule,
     LocationsModule,
     StockModule,
+    ImportsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

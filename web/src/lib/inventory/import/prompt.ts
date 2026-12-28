@@ -233,10 +233,11 @@ ${locations}`
 /**
  * The chosen sheet, as the one varying part of the request.
  *
- * The closing line is load-bearing twice over. OpenAI's `json_object` format
- * rejects a request whose *input messages* never mention JSON — the rules in
- * `instructions` do not count, so removing that word returns a 400. It also
- * puts the output contract last, which is where it carries most weight.
+ * The closing line puts the output contract last, which is where it carries
+ * most weight, and repeats that the reply is JSON and nothing else: the route
+ * parses the reply text as one JSON object (no assistant prefill on current
+ * Claude models, and structured outputs can't express the free-form
+ * `attributes` maps).
  */
 export function sheetMessage(args: {
   fileName: string

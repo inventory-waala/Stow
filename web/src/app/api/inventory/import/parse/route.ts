@@ -1,16 +1,29 @@
-import OpenAI from "openai"
+import Anthropic from "@anthropic-ai/sdk"
 import { z } from "zod"
 import { getSession } from "@/lib/auth/session"
 import { describeError } from "@/lib/inventory/data"
 import { inventoryApi } from "@/lib/inventory/inventory-service"
 import { contextBlock, INSTRUCTIONS, sheetMessage } from "@/lib/inventory/import/prompt"
 import { importPlanSchema, summarizePlan, validatePlan, type PlanContext } from "@/lib/inventory/import/plan"
-import { DEFAULT_MODEL, rateFor, type Usage } from "@/lib/inventory/import/provider"
+import { configuredModel, costOf, rateFor, type Usage } from "@/lib/inventory/import/provider"
 
 export const runtime = "nodejs"
 export const maxDuration = 300
 
-const MODEL = process.env.OPENAI_MODEL ?? DEFAULT_MODEL
+const MODEL = configuredModel()
+
+/**
+ * Plans run long: a few thousand rows is tens of thousands of output tokens.
+ * Streaming keeps the request from timing out and drives the progress line.
+ */
+const MAX_TOKENS = 64000
+
+/**
+ * Models that take `fallbacks: "default"`: if a safety classifier declines
+ * the sheet (a false positive on ordinary stock data is possible), the API
+ * re-runs the same request on a fallback model inside the same call.
+ */
+const FALLBACK_MODELS = /^claude-(opus-5|opus-5-5|opus-5-6|sonnet-5-5|sonnet-5-6|fable-5-1|fable-5-2)$/
 
 const bodySchema = z.object({
   fileName: z.string().min(1).max(300),
@@ -33,13 +46,12 @@ export async function POST(request: Request) {
   const session = await getSession()
   if (!session) return json({ type: "error", message: "Your session has expired. Sign in again." }, 401)
 
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) {
+  if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
     return json(
       {
         type: "error",
-        message: "No OpenAI API key configured.",
-        detail: "Set OPENAI_API_KEY in web/.env.local and restart the dev server.",
+        message: "No Anthropic API key configured.",
+        detail: "Set ANTHROPIC_API_KEY in web/.env.local and restart the dev server.",
       },
       500
     )
@@ -67,53 +79,75 @@ export async function POST(request: Request) {
     return json({ type: "error", message: describeError(err) }, 502)
   }
 
-  const client = new OpenAI({ apiKey })
+  // Reads ANTHROPIC_API_KEY (or ANTHROPIC_AUTH_TOKEN) from the environment.
+  const client = new Anthropic()
   const encoder = new TextEncoder()
 
   const stream = new ReadableStream({
     async start(controller) {
       const send = (event: Event) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+      // Stop paying for tokens nobody will read when the person cancels.
+      const abort = new AbortController()
+      request.signal.addEventListener("abort", () => abort.abort())
 
       try {
         send({ type: "status", message: `Reading ${body.rowsSent} rows of “${body.sheetName}”…` })
 
-        const run = client.responses.stream({
-          model: MODEL,
-          instructions: `${INSTRUCTIONS}\n\n${contextBlock(ctx)}`,
-          input: sheetMessage({
-            fileName: body.fileName,
-            sheetName: body.sheetName,
-            text: body.text,
-            rowsSent: body.rowsSent,
-            totalRows: body.totalRows,
-            truncated: body.truncated,
-          }),
-          max_output_tokens: 64000,
-          reasoning: { effort: "high", summary: "auto" },
-          text: { format: { type: "json_object" } },
-        })
+        const run = client.beta.messages.stream(
+          {
+            model: MODEL,
+            max_tokens: MAX_TOKENS,
+            thinking: { type: "adaptive", display: "summarized" },
+            output_config: { effort: "high" },
+            // Both system blocks are cached: INSTRUCTIONS never changes, and the
+            // catalogue context only changes when the workspace's types,
+            // categories or locations do, so a second sheet reads both from cache.
+            system: [
+              { type: "text", text: INSTRUCTIONS, cache_control: { type: "ephemeral" } },
+              { type: "text", text: contextBlock(ctx), cache_control: { type: "ephemeral" } },
+            ],
+            messages: [
+              {
+                role: "user",
+                content: sheetMessage({
+                  fileName: body.fileName,
+                  sheetName: body.sheetName,
+                  text: body.text,
+                  rowsSent: body.rowsSent,
+                  totalRows: body.totalRows,
+                  truncated: body.truncated,
+                }),
+              },
+            ],
+            ...(FALLBACK_MODELS.test(MODEL)
+              ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+              : {}),
+          },
+          { signal: abort.signal }
+        )
 
         let chars = 0
         let thinking = ""
         let lastSent = 0
         for await (const event of run) {
-          if (event.type === "response.output_text.delta") {
-            chars += event.delta.length
+          if (event.type !== "content_block_delta") continue
+          if (event.delta.type === "text_delta") {
+            chars += event.delta.text.length
             if (chars - lastSent > 2000) {
               lastSent = chars
               send({ type: "progress", chars })
             }
-          } else if (event.type === "response.reasoning_summary_text.delta") {
-            thinking += event.delta
+          } else if (event.delta.type === "thinking_delta") {
+            thinking += event.delta.thinking
             const line = lastSentence(thinking)
             if (line) send({ type: "thinking", message: line })
           }
         }
 
-        const final = await run.finalResponse()
+        const final = await run.finalMessage()
         const usage = priceOf(final.usage)
 
-        if (final.incomplete_details?.reason === "max_output_tokens") {
+        if (final.stop_reason === "max_tokens") {
           send({
             type: "error",
             message: "The plan was longer than one response can hold.",
@@ -121,16 +155,20 @@ export async function POST(request: Request) {
           })
           return
         }
-        if (final.incomplete_details?.reason === "content_filter") {
+        if (final.stop_reason === "refusal") {
           send({
             type: "error",
-            message: "OpenAI's content filter stopped the response.",
+            message: "Claude declined to read this sheet.",
             detail: "If the sheet is ordinary stock data this is a false positive — try a single block of rows.",
           })
           return
         }
 
-        const parsed = parsePlan(final.output_text ?? "")
+        const text = final.content
+          .filter((block): block is Anthropic.Beta.BetaTextBlock => block.type === "text")
+          .map((block) => block.text)
+          .join("")
+        const parsed = parsePlan(text)
         if (!parsed.ok) {
           send({ type: "error", message: parsed.message, detail: parsed.detail })
           return
@@ -144,7 +182,7 @@ export async function POST(request: Request) {
           usage,
         })
       } catch (err) {
-        send({ type: "error", ...describeOpenAiError(err) })
+        if (!abort.signal.aborted) send({ type: "error", ...describeAnthropicError(err) })
       } finally {
         controller.close()
       }
@@ -168,7 +206,7 @@ function json(event: Event, status: number) {
   })
 }
 
-/** The last complete sentence of the reasoning summary, for the progress line. */
+/** The last complete sentence of the thinking summary, for the progress line. */
 function lastSentence(thinking: string): string | null {
   const trimmed = thinking.trimEnd()
   const match = trimmed.match(/([^.!?\n]{12,200})[.!?]\s*$/)
@@ -180,14 +218,14 @@ type ParseResult =
   | { ok: false; message: string; detail?: string }
 
 /**
- * JSON mode means the body should already be one object. The brace-trimming is
- * kept as a cheap safety net for a model or mode that wraps it anyway.
+ * The prompt asks for one JSON object and nothing else. The brace-trimming is
+ * a cheap safety net for a reply that wraps it in a fence or a sentence anyway.
  */
 function parsePlan(text: string): ParseResult {
   const start = text.indexOf("{")
   const end = text.lastIndexOf("}")
   if (start === -1 || end <= start) {
-    return { ok: false, message: "The model did not return a plan.", detail: text.slice(0, 400) || undefined }
+    return { ok: false, message: "Claude did not return a plan.", detail: text.slice(0, 400) || undefined }
   }
 
   let raw: unknown
@@ -196,7 +234,7 @@ function parsePlan(text: string): ParseResult {
   } catch (err) {
     return {
       ok: false,
-      message: "The model's plan was not valid JSON.",
+      message: "Claude's plan was not valid JSON.",
       detail: err instanceof Error ? err.message : undefined,
     }
   }
@@ -207,55 +245,55 @@ function parsePlan(text: string): ParseResult {
       .slice(0, 5)
       .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
       .join("; ")
-    return { ok: false, message: "The model's plan did not match the import format.", detail: issues }
+    return { ok: false, message: "Claude's plan did not match the import format.", detail: issues }
   }
   return { ok: true, plan: result.data }
 }
 
-function priceOf(usage: OpenAI.Responses.ResponseUsage | undefined): Usage {
+function priceOf(usage: Anthropic.Beta.BetaUsage | undefined): Usage {
   const inputTokens = usage?.input_tokens ?? 0
   const outputTokens = usage?.output_tokens ?? 0
-  const cachedTokens = usage?.input_tokens_details?.cached_tokens ?? 0
+  const cachedTokens = usage?.cache_read_input_tokens ?? 0
+  const cacheWriteTokens = usage?.cache_creation_input_tokens ?? 0
   const rate = rateFor(MODEL)
-  if (!rate) return { inputTokens, outputTokens, cachedTokens, costUsd: null }
-  // Cached input is billed at the read multiplier, the rest at full rate.
-  const fresh = Math.max(0, inputTokens - cachedTokens)
-  const costUsd =
-    (fresh * rate.input + cachedTokens * rate.input * rate.cacheRead + outputTokens * rate.output) / 1_000_000
-  return { inputTokens, outputTokens, cachedTokens, costUsd }
+  // A fallback model bills at its own rates, which this table can't see per
+  // turn, so the figure stays an estimate at the configured model's price.
+  if (!rate) return { inputTokens, outputTokens, cachedTokens, cacheWriteTokens, costUsd: null }
+  // input_tokens excludes cache reads and writes; each is billed at its own multiplier.
+  const costUsd = costOf(rate, {
+    input: inputTokens,
+    output: outputTokens,
+    cacheRead: cachedTokens,
+    cacheWrite: cacheWriteTokens,
+  })
+  return { inputTokens, outputTokens, cachedTokens, cacheWriteTokens, costUsd }
 }
 
-function describeOpenAiError(err: unknown): { message: string; detail?: string } {
-  // A key with no credit fails as a 429, exactly like a rate limit, but
-  // waiting will never fix it. The live response carries this as
-  // `type: "insufficient_quota"` with `code: "credit_balance_exhausted"`, so
-  // match both fields rather than either one alone.
-  if (
-    err instanceof OpenAI.APIError &&
-    (err.type === "insufficient_quota" || err.code === "credit_balance_exhausted" || err.code === "insufficient_quota")
-  ) {
+function describeAnthropicError(err: unknown): { message: string; detail?: string } {
+  if (err instanceof Anthropic.AuthenticationError) {
+    return { message: "The Anthropic API key was rejected.", detail: "Check ANTHROPIC_API_KEY in web/.env.local." }
+  }
+  if (err instanceof Anthropic.PermissionDeniedError) {
+    return { message: "This API key is not allowed to use that model.", detail: err.message }
+  }
+  if (err instanceof Anthropic.NotFoundError) {
+    return { message: `This key cannot reach the model “${MODEL}”.`, detail: "Set ANTHROPIC_MODEL in web/.env.local to one your account can use." }
+  }
+  if (err instanceof Anthropic.RateLimitError) {
+    return { message: "Anthropic is rate-limiting this key.", detail: "A long sheet can exceed a new key's per-minute token limit. Wait a moment, or import fewer rows at a time." }
+  }
+  if (err instanceof Anthropic.BadRequestError) {
+    // Also how an exhausted credit balance arrives; the message says which.
+    return { message: "Anthropic rejected the request.", detail: err.message }
+  }
+  if (err instanceof Anthropic.APIConnectionError) {
+    return { message: "Could not reach Anthropic.", detail: "Check this machine's network connection." }
+  }
+  if (err instanceof Anthropic.APIError) {
     return {
-      message: "That OpenAI key has no credit left.",
-      detail: "Add credit at platform.openai.com/settings/organization/billing — API credit is prepaid and separate from a ChatGPT subscription.",
+      message: `Anthropic returned an error (${err.status ?? "unknown"}).`,
+      detail: err.status === 529 ? "The API is busy right now. Try again in a minute." : err.message,
     }
-  }
-  if (err instanceof OpenAI.AuthenticationError) {
-    return { message: "The OpenAI API key was rejected.", detail: "Check OPENAI_API_KEY in web/.env.local." }
-  }
-  if (err instanceof OpenAI.RateLimitError) {
-    return { message: "OpenAI is rate-limiting this key.", detail: "A long sheet can exceed a new key's per-minute token limit. Wait a moment, or import fewer rows at a time." }
-  }
-  if (err instanceof OpenAI.NotFoundError) {
-    return { message: `This key cannot reach the model “${MODEL}”.`, detail: "Set OPENAI_MODEL in web/.env.local to one your account has access to." }
-  }
-  if (err instanceof OpenAI.BadRequestError) {
-    return { message: "OpenAI rejected the request.", detail: err.message }
-  }
-  if (err instanceof OpenAI.APIConnectionError) {
-    return { message: "Could not reach OpenAI.", detail: "Check this machine's network connection." }
-  }
-  if (err instanceof OpenAI.APIError) {
-    return { message: `OpenAI returned an error (${err.status ?? "unknown"}).`, detail: err.message }
   }
   return { message: "Parsing that sheet failed.", detail: err instanceof Error ? err.message : undefined }
 }

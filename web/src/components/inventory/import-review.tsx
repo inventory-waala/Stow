@@ -6,6 +6,7 @@ import { CircleAlertIcon, CircleCheckIcon, DownloadIcon, HelpCircleIcon, Triangl
 import type { ImportPlan, PlanProblem, PlanSummary } from "@/lib/inventory/import/plan"
 import type { Usage } from "@/lib/inventory/import/provider"
 import { Button } from "@/components/ui/button"
+import { ImportApply } from "./import-apply"
 
 /**
  * The drafted plan, laid out for a person deciding whether to trust it.
@@ -149,16 +150,13 @@ export function ImportReview({
         </Section>
       )}
 
-      <div className="space-y-2 rounded-xl border border-border/70 bg-muted/30 p-4">
-        <p className="text-xs text-muted-foreground">
-          Applying a plan — creating the products and posting the opening stock — is the next step and is not wired up yet. Download
-          the draft to keep it, or check it over and tell us what to change in the reading.
-        </p>
-        <Button variant="outline" size="sm" onClick={download}>
+      <Section title="Import">
+        <ImportApply plan={plan} fileName={fileName} />
+        <Button variant="ghost" size="sm" onClick={download}>
           <DownloadIcon className="size-4" />
           Download plan.json
         </Button>
-      </div>
+      </Section>
     </div>
   )
 }
