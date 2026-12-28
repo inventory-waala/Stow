@@ -15,6 +15,10 @@ async function bootstrap() {
   // as a flat key; the extended parser nests it into { attr: { fabric } }.
   app.set('query parser', 'extended');
 
+  // An Excel import plan for a few thousand rows is well past Express's 100kb
+  // default. Applies to every JSON body; the DTOs still bound each array.
+  app.useBodyParser('json', { limit: process.env.JSON_BODY_LIMIT || '10mb' });
+
   // Verify DB is reachable before accepting traffic (bounded, see auth-service).
   const prisma = app.get(PrismaService);
   const dbTimeoutMs = Number(process.env.DB_READY_TIMEOUT_MS) || 10000;

@@ -437,22 +437,31 @@ anywhere inside `products`.
 
 The plan is deliberately not the API payload: it references categories,
 variant types and locations by human keys, because the model cannot know
-cuids. The importer resolves them, in this order:
+cuids. The web app rebuilds the parts inventory acts on into a strictly typed
+request (`web/src/lib/inventory/import/apply.ts`) and sends it to two routes
+of the imports module (`src/modules/imports`), both with the same body:
 
-| Plan | Resolution | API call |
-| --- | --- | --- |
-| `categories[]` | create the missing ones, map `slug` to id | `POST /categories` |
-| `proposed_variant_types[]` | **not** applied — shown for approval | — |
-| `products[]` | `category_slug` to `category_id`, `variant_type_key` to `variant_type_id`, `supplier_name` to `supplier_id` via vendor-service (an unresolved name falls back to `variant.attributes.supplier_name`) | `POST /products`, variants and sizes nested |
-| `sizes[].opening_stock[]` | `location_code` to `location_id`; the size is identified by the id the create returned | `POST /stock/movements` with `type: "IN"`, `reference_type: "excel-import"` |
-| `pricing[]` | **not** applied by inventory. Resolve each entry's `sku` or triple to the created `size_id`, then hand the list to billing. Park it with the import record until billing can take it. | — |
-| `needs_review[]` | surfaced in the UI as a worklist | — |
+- `POST /imports/preview` writes nothing. It resolves every key, matches the
+  plan against the catalogue and answers with what each product would do and
+  every problem (`ImportPreview` in `import.types.ts`).
+- `POST /imports/apply` writes each product that previews clean in its own
+  transaction, so one bad product does not strand the rest, and answers with
+  the outcome of each (`ImportResult`).
 
-Three things worth keeping in the implementation: validate the whole plan
-against the DTO limits *before* the first write; run it one product at a time
-so a single bad product does not strand the rest; and reject a plan outright
-if any monetary key reached the product tree, rather than letting it through
-to `attributes`.
+| Plan | What the importer does |
+| --- | --- |
+| `categories[]` | creates the missing ones, parents first |
+| `proposed_variant_types[]` | **not** applied — shown for approval |
+| `products[]` | matched by `code`: an existing code is **updated**, a new one created. A product with no code is always created, unless this same `import_id` created it before (a retry). `category_slug` and `variant_type_key` resolve to ids |
+| `variants[]` | matched by name inside a matched product; new ones are added. A variant's type is never changed by an import. `supplier_name` is kept in the variant's `metadata` until vendor-service can resolve it |
+| `sizes[]` | matched by label inside a matched variant; new ones are added. A SKU or barcode that belongs to another size is an error |
+| `sizes[].opening_stock[]` | a new size gets an `IN`; an existing size has its stock **set** to the figure (an `ADJUST` to the count), so importing the same sheet twice changes nothing. `reference_type: "excel-import"` |
+| `pricing[]` | **not** sent to inventory. Kept with the plan for billing |
+| `needs_review[]` | shown in the review as a worklist |
+
+Nothing the sheet leaves out is deleted or archived. Attributes merge key by
+key, tags are added to, barcodes are added. A monetary key anywhere in the
+product tree rejects that product rather than reaching `attributes`.
 
 ---
 

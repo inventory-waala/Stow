@@ -40,6 +40,17 @@ export interface PostInArgs {
   reason?: string;
 }
 
+/** Sets each size's stock at one location to a counted quantity. */
+export interface PostCountsArgs {
+  tenantId: string;
+  actorId?: string;
+  locationId: string;
+  lines: Array<{ size_id: string; counted: string | Decimal }>;
+  reference_type?: string;
+  reference_id?: string;
+  reason?: string;
+}
+
 interface LockedLevel {
   id: string;
   quantity: Decimal;
@@ -457,6 +468,93 @@ export class StockService {
       update: { reorder_at: dto.reorder_at ?? null },
       include: levelInclude,
     });
+  }
+
+  /**
+   * Sets stock at one location to a counted quantity inside the caller's
+   * transaction, one ADJUST movement per size whose count differs from what
+   * is on hand. Used when an import re-states stock for sizes that already
+   * exist: posting the sheet's figure as an IN would add it on top.
+   */
+  async postCounts(tx: Tx, args: PostCountsArgs) {
+    const { tenantId, locationId, lines } = args;
+    if (!lines.length) return { movements: 0 };
+
+    const counted = new Map<string, Decimal>();
+    for (const l of lines) {
+      const value = new D(l.counted);
+      if (value.lt(0)) {
+        throw new BadRequestException('A counted quantity cannot be negative');
+      }
+      counted.set(l.size_id, value);
+    }
+    const sizeIds = [...counted.keys()].sort();
+    const levelIds: string[] = [];
+    for (const sizeId of sizeIds) {
+      levelIds.push(await this.ensureLevel(tx, tenantId, sizeId, locationId));
+    }
+    const locked = await this.lock(tx, levelIds);
+
+    let movements = 0;
+    for (let i = 0; i < sizeIds.length; i++) {
+      const level = locked.get(levelIds[i])!;
+      const next = counted.get(sizeIds[i])!;
+      const delta = next.minus(level.quantity);
+      if (delta.isZero()) continue;
+      if (next.lt(level.reserved)) {
+        throw new ConflictException(
+          `Counted ${next} is less than the ${level.reserved} currently reserved`,
+        );
+      }
+      await tx.stockLevel.update({
+        where: { id: level.id },
+        data: { quantity: next },
+      });
+      await tx.stockMovement.create({
+        data: {
+          tenant_id: tenantId,
+          size_id: sizeIds[i],
+          type: 'ADJUST',
+          quantity: delta,
+          from_location_id: locationId,
+          actor_id: args.actorId,
+          reference_type: args.reference_type,
+          reference_id: args.reference_id,
+          reason: args.reason,
+          payload: {
+            previous: level.quantity.toString(),
+            counted: next.toString(),
+          },
+        },
+      });
+      movements += 1;
+    }
+    return { movements };
+  }
+
+  /** Sets reorder points inside the caller's transaction, creating stock rows as needed. */
+  async setReorderLevels(
+    tx: Tx,
+    tenantId: string,
+    rows: Array<{ size_id: string; location_id: string; reorder_at: string }>,
+  ) {
+    for (const r of rows) {
+      await tx.stockLevel.upsert({
+        where: {
+          size_id_location_id: {
+            size_id: r.size_id,
+            location_id: r.location_id,
+          },
+        },
+        create: {
+          tenant_id: tenantId,
+          size_id: r.size_id,
+          location_id: r.location_id,
+          reorder_at: r.reorder_at,
+        },
+        update: { reorder_at: r.reorder_at },
+      });
+    }
   }
 
   // ── Internals ────────────────────────────────────────────────────────────
