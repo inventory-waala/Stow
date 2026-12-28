@@ -31,7 +31,12 @@ export const toKey = (label: string) =>
     .replace(/^_+|_+$/g, "")
     .replace(/^[0-9]/, "f$&")
 
-const COLS = "grid-cols-[minmax(0,1.6fr)_minmax(8rem,1fr)_auto_auto_auto]"
+/**
+ * Columns of a field row from `sm` up. Below that the row stacks: the name
+ * input, the type select and the two checkboxes each get their own line,
+ * because side by side they leave the name about 80px wide.
+ */
+const COLS = "sm:grid-cols-[minmax(0,1.6fr)_minmax(8rem,1fr)_auto_auto_auto]"
 
 /**
  * A no-code editor for one JSON Schema. Each field is one row: name, type,
@@ -164,7 +169,7 @@ export function FieldBuilder({
     <div className="grid gap-3">
       {rows.length ? (
         <div className="overflow-hidden rounded-xl border border-border/70">
-          <div className={`grid ${COLS} items-center gap-2 border-b border-border/70 bg-secondary/40 px-3 py-1.5 text-xs text-muted-foreground`}>
+          <div className={`hidden ${COLS} items-center gap-2 border-b border-border/70 bg-secondary/40 px-3 py-1.5 text-xs text-muted-foreground sm:grid`}>
             <span>Field</span>
             <span>Type</span>
             <span className="w-16 text-center">Required</span>
@@ -182,7 +187,7 @@ export function FieldBuilder({
               const canAxis = AXIS_TYPES.has(r.type)
               return (
                 <div key={r.id} className={"grid gap-2 px-3 py-2" + (r.axis ? " bg-brand-soft/40" : "")}>
-                  <div className={`grid ${COLS} items-center gap-2`}>
+                  <div className={`grid ${COLS} gap-2 sm:items-center`}>
                     <Input
                       name={`${name}_fields[${i}][label]`}
                       value={r.label}
@@ -207,7 +212,7 @@ export function FieldBuilder({
                       disabled={disabled}
                       aria-label="Field type"
                     />
-                    <div className="flex w-16 justify-center">
+                    <div className="flex items-center gap-2 sm:w-16 sm:justify-center sm:gap-0">
                       <Checkbox
                         name={`${name}_fields[${i}][required]`}
                         checked={r.required}
@@ -215,9 +220,10 @@ export function FieldBuilder({
                         disabled={disabled}
                         aria-label="Required"
                       />
+                      <span className="text-xs text-muted-foreground sm:hidden">Required</span>
                     </div>
                     {withAxis ? (
-                      <div className="flex w-20 justify-center">
+                      <div className="flex items-center gap-2 sm:w-20 sm:justify-center sm:gap-0">
                         <Checkbox
                           name={`${name}_fields[${i}][axis]`}
                           checked={!!r.axis}
@@ -226,11 +232,12 @@ export function FieldBuilder({
                           aria-label={`${r.label || "Field"} splits stock`}
                           title={canAxis ? "Each value gets its own price and stock" : "Only text or choice fields can split stock"}
                         />
+                        <span className="text-xs text-muted-foreground sm:hidden">Splits stock</span>
                       </div>
                     ) : (
-                      <span className="w-0" />
+                      <span className="hidden sm:block sm:w-0" />
                     )}
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove field" disabled={disabled} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}>
+                    <Button type="button" variant="ghost" size="icon-sm" className="justify-self-end sm:justify-self-auto" aria-label="Remove field" disabled={disabled} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}>
                       <Trash2Icon className="size-4" />
                     </Button>
                     {showKeys ? null : <input type="hidden" name={`${name}_fields[${i}][key]`} value={r.key} />}

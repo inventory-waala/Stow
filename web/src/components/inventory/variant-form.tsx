@@ -22,11 +22,37 @@ export const parseSizes = (text: string) => {
   return out
 }
 
-/** Columns of a size row; one more when opening stock is taken. */
+/**
+ * Columns of a size row from `sm` up. Below that the row stacks into two
+ * columns of captioned fields: six inputs across a 390px screen leaves each
+ * about 40px wide, which is not a field anybody can type a price into.
+ */
 const gridCols = (withStock?: boolean) =>
   withStock
-    ? "grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_1fr_0.8fr_auto]"
-    : "grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_1fr_auto]"
+    ? "sm:grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_1fr_0.8fr_auto]"
+    : "sm:grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_1fr_auto]"
+
+/**
+ * One field of a size row. Its caption shows only on phones, where the header
+ * row that names the columns is hidden; from `sm` up the label dissolves
+ * (`contents`) so the input itself lands in the grid.
+ */
+function Field({
+  caption,
+  children,
+  className,
+}: {
+  caption: string
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <label className={`grid gap-1 text-[11px] text-muted-foreground sm:contents ${className ?? ""}`}>
+      <span className="sm:hidden">{caption}</span>
+      {children}
+    </label>
+  )
+}
 
 function SizeRow({
   prefix,
@@ -44,22 +70,36 @@ function SizeRow({
   onRemove?: () => void
 }) {
   return (
-    <div className={`grid ${gridCols(withStock)} items-center gap-2 px-3 py-1.5`}>
-      <span className="truncate text-sm font-medium">{label}</span>
+    <div
+      className={`grid grid-cols-2 ${gridCols(withStock)} items-start gap-2 px-3 py-2.5 sm:items-center sm:py-1.5`}
+    >
+      <span className="col-span-2 truncate text-sm font-medium sm:col-span-1">{label}</span>
       <input type="hidden" name={`${prefix}[sizes][${i}][label]`} value={label} />
-      <Input name={`${prefix}[sizes][${i}][cost_price]`} placeholder="—" inputMode="decimal" disabled={disabled} aria-label={`${label} cost price`} className="h-8" />
-      <Input name={`${prefix}[sizes][${i}][sell_price]`} placeholder="—" inputMode="decimal" disabled={disabled} aria-label={`${label} sell price`} className="h-8" />
-      <Input name={`${prefix}[sizes][${i}][sku]`} placeholder="Optional" maxLength={128} disabled={disabled} aria-label={`${label} SKU`} className="h-8" />
-      <BarcodeInput name={`${prefix}[sizes][${i}][barcode]`} placeholder="Scan…" disabled={disabled} aria-label={`${label} barcode`} inputClassName="h-8" />
+      <Field caption="Cost price">
+        <Input name={`${prefix}[sizes][${i}][cost_price]`} placeholder="—" inputMode="decimal" disabled={disabled} aria-label={`${label} cost price`} className="h-8" />
+      </Field>
+      <Field caption="Sell price">
+        <Input name={`${prefix}[sizes][${i}][sell_price]`} placeholder="—" inputMode="decimal" disabled={disabled} aria-label={`${label} sell price`} className="h-8" />
+      </Field>
+      <Field caption="SKU">
+        <Input name={`${prefix}[sizes][${i}][sku]`} placeholder="Optional" maxLength={128} disabled={disabled} aria-label={`${label} SKU`} className="h-8" />
+      </Field>
+      <Field caption="Barcode">
+        <BarcodeInput name={`${prefix}[sizes][${i}][barcode]`} placeholder="Scan…" disabled={disabled} aria-label={`${label} barcode`} inputClassName="h-8" />
+      </Field>
       {withStock ? (
-        <Input name={`${prefix}[sizes][${i}][opening_stock]`} placeholder="0" inputMode="decimal" disabled={disabled} aria-label={`${label} opening stock`} className="h-8" />
+        <Field caption="In stock">
+          <Input name={`${prefix}[sizes][${i}][opening_stock]`} placeholder="0" inputMode="decimal" disabled={disabled} aria-label={`${label} opening stock`} className="h-8" />
+        </Field>
       ) : null}
       {onRemove ? (
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${label}`} disabled={disabled} onClick={onRemove}>
-          <Trash2Icon className="size-4" />
-        </Button>
+        <div className="col-span-2 flex justify-end sm:col-span-1 sm:block">
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${label}`} disabled={disabled} onClick={onRemove}>
+            <Trash2Icon className="size-4" />
+          </Button>
+        </div>
       ) : (
-        <span className="w-8" />
+        <span className="hidden w-8 sm:block" />
       )}
     </div>
   )
@@ -165,7 +205,7 @@ export function VariantForm({
 
   const rows = single ? ["Default"] : strict ? selected : free
   const header = (
-    <div className={`grid ${gridCols(withStock)} items-center gap-2 border-b border-border/70 bg-secondary/40 px-3 py-1.5 text-xs text-muted-foreground`}>
+    <div className={`hidden ${gridCols(withStock)} items-center gap-2 border-b border-border/70 bg-secondary/40 px-3 py-1.5 text-xs text-muted-foreground sm:grid`}>
       <span>{axis ?? (single ? "Unit" : "Option")}</span>
       <span>Cost price</span>
       <span>Sell price</span>

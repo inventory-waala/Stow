@@ -44,7 +44,7 @@ function BuiltInFields() {
       </div>
       <div className="divide-y divide-border/70">
         {BUILT_IN.map((f) => (
-          <div key={f.label} className="grid grid-cols-[minmax(0,1.6fr)_minmax(8rem,1fr)_auto] items-center gap-2 px-3 py-2 text-sm">
+          <div key={f.label} className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1.6fr)_minmax(8rem,1fr)_auto]">
             <div className="min-w-0">
               <span>{f.label}</span>
               {f.note ? <span className="ml-2 text-xs text-muted-foreground">{f.note}</span> : null}
