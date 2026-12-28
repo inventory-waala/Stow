@@ -13,7 +13,7 @@ import {
 
 import type { Location, VariantType } from "@/lib/inventory/types"
 import type { ImportPlan, PlanProblem, PlanSummary } from "@/lib/inventory/import/plan"
-import { PROVIDER_NAME, rateFor, type Usage } from "@/lib/inventory/import/provider"
+import { costOf, PROVIDER_NAME, rateFor, type Usage } from "@/lib/inventory/import/provider"
 import {
   estimateTokens,
   extract,
@@ -438,7 +438,7 @@ function Confirmation({
   // the person paying, not a quote.
   const outputTokens = Math.min(64000, grid.rows.length * 90)
   const rate = rateFor(model)
-  const cost = rate ? (inputTokens * rate.input + outputTokens * rate.output) / 1_000_000 : null
+  const cost = rate ? costOf(rate, { input: inputTokens, output: outputTokens }) : null
 
   return (
     <div className="space-y-4">

@@ -5,7 +5,7 @@ import { describeError } from "@/lib/inventory/data"
 import { inventoryApi } from "@/lib/inventory/inventory-service"
 import { contextBlock, INSTRUCTIONS, sheetMessage } from "@/lib/inventory/import/prompt"
 import { importPlanSchema, summarizePlan, validatePlan, type PlanContext } from "@/lib/inventory/import/plan"
-import { configuredModel, rateFor, type Usage } from "@/lib/inventory/import/provider"
+import { configuredModel, costOf, rateFor, type Usage } from "@/lib/inventory/import/provider"
 
 export const runtime = "nodejs"
 export const maxDuration = 300
@@ -260,12 +260,12 @@ function priceOf(usage: Anthropic.Beta.BetaUsage | undefined): Usage {
   // turn, so the figure stays an estimate at the configured model's price.
   if (!rate) return { inputTokens, outputTokens, cachedTokens, cacheWriteTokens, costUsd: null }
   // input_tokens excludes cache reads and writes; each is billed at its own multiplier.
-  const costUsd =
-    (inputTokens * rate.input +
-      cachedTokens * rate.input * rate.cacheRead +
-      cacheWriteTokens * rate.input * rate.cacheWrite +
-      outputTokens * rate.output) /
-    1_000_000
+  const costUsd = costOf(rate, {
+    input: inputTokens,
+    output: outputTokens,
+    cacheRead: cachedTokens,
+    cacheWrite: cacheWriteTokens,
+  })
   return { inputTokens, outputTokens, cachedTokens, cacheWriteTokens, costUsd }
 }
 

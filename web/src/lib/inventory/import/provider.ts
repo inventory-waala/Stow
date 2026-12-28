@@ -27,12 +27,15 @@ export interface ModelRate {
   cacheRead: number
   /** Multiplier on the input rate for tokens written to the prompt cache (5-minute TTL). */
   cacheWrite: number
+  /**
+   * A higher rate for the whole request once its prompt (input plus cache
+   * reads and writes) passes `promptTokens`.
+   */
+  longPrompt?: { promptTokens: number; input: number; output: number }
 }
 
 /**
- * Anthropic's published rates. Claude Haiku 5.5 is left out on purpose: its
- * price changes past 100K prompt tokens, which a long sheet crosses.
- * Deliberately not exhaustive: a model absent
+ * Anthropic's published rates. Deliberately not exhaustive: a model absent
  * here reports its token counts with no dollar figure, which is the honest
  * outcome. Guessing a rate would put a wrong number in front of the person
  * paying.
@@ -41,11 +44,45 @@ export const MODEL_RATES: Record<string, ModelRate> = {
   "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.1, cacheWrite: 1.25 },
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.1, cacheWrite: 1.25 },
   "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 1.25 },
+  // Cheapest by far; best on tidy, consistent sheets. A long sheet crosses
+  // 100K prompt tokens, where the whole request moves to the higher rate.
+  "claude-haiku-5-5": {
+    input: 0.1,
+    output: 0.5,
+    cacheRead: 0.1,
+    cacheWrite: 1.25,
+    longPrompt: { promptTokens: 100_000, input: 0.5, output: 2.5 },
+  },
 }
 
 /** Undefined when this model's price isn't known — callers must handle that. */
 export function rateFor(model: string): ModelRate | undefined {
   return MODEL_RATES[model]
+}
+
+export interface TokenCounts {
+  /** Uncached input tokens. */
+  input: number
+  output: number
+  cacheRead?: number
+  cacheWrite?: number
+}
+
+/** Dollars for one request at `rate`, applying the long-prompt rate where it has one. */
+export function costOf(rate: ModelRate, tokens: TokenCounts): number {
+  const cacheRead = tokens.cacheRead ?? 0
+  const cacheWrite = tokens.cacheWrite ?? 0
+  const prompt = tokens.input + cacheRead + cacheWrite
+  const long = rate.longPrompt && prompt > rate.longPrompt.promptTokens ? rate.longPrompt : null
+  const input = long?.input ?? rate.input
+  const output = long?.output ?? rate.output
+  return (
+    (tokens.input * input +
+      cacheRead * input * rate.cacheRead +
+      cacheWrite * input * rate.cacheWrite +
+      tokens.output * output) /
+    1_000_000
+  )
 }
 
 /** What the model reported it used, and what that cost — null when unpriced. */
