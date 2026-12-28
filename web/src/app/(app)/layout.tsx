@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { getCurrentUser, getMyTenants } from "@/lib/auth/session"
 import { AppSidebar } from "@/components/app-sidebar"
 import { RbacRefresh } from "@/components/rbac-refresh"
+import { SidebarAutoClose } from "@/components/sidebar-auto-close"
 import { SiteHeader } from "@/components/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 
@@ -27,6 +28,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         tenants={tenants}
         activeTenantId={user.tenant_id}
       />
+      <SidebarAutoClose />
       <SidebarInset className="md:shadow-ambient md:border md:border-border/60">
         <RbacRefresh stale={user.rbac_stale} />
         <SiteHeader />
