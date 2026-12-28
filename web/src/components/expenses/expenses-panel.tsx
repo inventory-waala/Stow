@@ -16,14 +16,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetDescription,
+  FormSheetFooter,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Table,
@@ -86,7 +86,7 @@ export function NewExpenseSheet({
   )
 
   return (
-    <Sheet
+    <FormSheet
       open={open}
       onOpenChange={(o) => {
         if (o) {
@@ -96,7 +96,7 @@ export function NewExpenseSheet({
         setOpen(o)
       }}
     >
-      <SheetTrigger
+      <FormSheetTrigger
         render={
           <Button className="rounded-full px-4">
             <PlusIcon className="size-4" />
@@ -104,142 +104,143 @@ export function NewExpenseSheet({
           </Button>
         }
       />
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg!">
-        <SheetHeader>
-          <SheetTitle>New expense</SheetTitle>
-          <SheetDescription>
-            A cost that never enters stock — rent, salaries, freight. Date,
-            category and amount are all that is required.
-          </SheetDescription>
-        </SheetHeader>
+      <FormSheetContent width="lg">
+        <FormSheetHeader title="New expense" />
 
-        <form key={session} action={action} className="space-y-4 px-4 pb-4">
-          <FormAlert state={state} />
+        <form key={session} action={action} className="contents">
+          <FormSheetBody>
+            <FormSheetDescription>
+              A cost that never enters stock — rent, salaries, freight. Date,
+              category and amount are all that is required.
+            </FormSheetDescription>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="expense_date">Date</Label>
-              <Input
-                id="expense_date"
-                name="expense_date"
-                type="date"
-                required
-                defaultValue={new Date().toISOString().slice(0, 10)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="amount">Amount</Label>
-              <Input
-                id="amount"
-                name="amount"
-                inputMode="decimal"
-                placeholder="0.00"
-                required
-                autoFocus
-              />
-            </div>
-          </div>
+            <FormAlert state={state} />
 
-          <div className="space-y-1.5">
-            <Label htmlFor="category">Category</Label>
-            {/* Free text with suggestions: the server accepts any cost head, so
-                a new one must not need a code change. */}
-            <Input
-              id="category"
-              name="category"
-              list="expense-categories"
-              placeholder="Rent, Salaries, Freight…"
-              required
-            />
-            <datalist id="expense-categories">
-              {categoryOptions.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="payment_method">Paid by</Label>
-              <SelectField
-                id="payment_method"
-                name="payment_method"
-                options={METHOD_OPTIONS}
-                defaultValue="CASH"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="reference_no">Reference</Label>
-              <Input
-                id="reference_no"
-                name="reference_no"
-                placeholder="Cheque or UPI ref"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="supplier_id">Payee</Label>
-            <SelectField
-              id="supplier_id"
-              name="supplier_id"
-              options={supplierOptions}
-              defaultValue=""
-              placeholder="No payee"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="description">Description</Label>
-            <Input
-              id="description"
-              name="description"
-              placeholder="What it was for"
-            />
-          </div>
-
-          {/* Tax is hidden until asked for: most expenses are a single figure,
-              and three empty GST boxes on every entry would slow that down. */}
-          {showTax ? (
-            <fieldset className="space-y-3 rounded-2xl border border-dashed border-border p-4">
-              <legend className="px-1 text-sm font-medium">Tax</legend>
-              <p className="text-xs text-muted-foreground">
-                Leave blank where it does not apply. The total is the amount
-                plus whatever is entered here.
-              </p>
-              <div className="grid gap-3 sm:grid-cols-3">
-                {(["cgst", "sgst", "igst"] as const).map((f) => (
-                  <div key={f} className="space-y-1.5">
-                    <Label htmlFor={f}>{f.toUpperCase()}</Label>
-                    <Input id={f} name={f} inputMode="decimal" placeholder="0.00" />
-                  </div>
-                ))}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="expense_date">Date</Label>
+                <Input
+                  id="expense_date"
+                  name="expense_date"
+                  type="date"
+                  required
+                  defaultValue={new Date().toISOString().slice(0, 10)}
+                />
               </div>
-            </fieldset>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              className="rounded-full"
-              onClick={() => setShowTax(true)}
-            >
-              Add tax
-            </Button>
-          )}
+              <div className="space-y-1.5">
+                <Label htmlFor="amount">Amount</Label>
+                <Input
+                  id="amount"
+                  name="amount"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  required
+                />
+              </div>
+            </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="notes">Notes</Label>
-            <Textarea id="notes" name="notes" rows={2} />
-          </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="category">Category</Label>
+              {/* Free text with suggestions: the server accepts any cost head, so
+                  a new one must not need a code change. */}
+              <Input
+                id="category"
+                name="category"
+                list="expense-categories"
+                placeholder="Rent, Salaries, Freight…"
+                required
+              />
+              <datalist id="expense-categories">
+                {categoryOptions.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
 
-          <SheetFooter className="px-0">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="payment_method">Paid by</Label>
+                <SelectField
+                  id="payment_method"
+                  name="payment_method"
+                  options={METHOD_OPTIONS}
+                  defaultValue="CASH"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="reference_no">Reference</Label>
+                <Input
+                  id="reference_no"
+                  name="reference_no"
+                  placeholder="Cheque or UPI ref"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="supplier_id">Payee</Label>
+              <SelectField
+                id="supplier_id"
+                name="supplier_id"
+                options={supplierOptions}
+                defaultValue=""
+                placeholder="No payee"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="description">Description</Label>
+              <Input
+                id="description"
+                name="description"
+                placeholder="What it was for"
+              />
+            </div>
+
+            {/* Tax is hidden until asked for: most expenses are a single figure,
+                and three empty GST boxes on every entry would slow that down. */}
+            {showTax ? (
+              <fieldset className="space-y-3 rounded-2xl border border-dashed border-border p-4">
+                <legend className="px-1 text-sm font-medium">Tax</legend>
+                <p className="text-xs text-muted-foreground">
+                  Leave blank where it does not apply. The total is the amount
+                  plus whatever is entered here.
+                </p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {(["cgst", "sgst", "igst"] as const).map((f) => (
+                    <div key={f} className="space-y-1.5">
+                      <Label htmlFor={f}>{f.toUpperCase()}</Label>
+                      <Input id={f} name={f} inputMode="decimal" placeholder="0.00" />
+                    </div>
+                  ))}
+                </div>
+              </fieldset>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                onClick={() => setShowTax(true)}
+              >
+                Add tax
+              </Button>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="notes">Notes</Label>
+              <Textarea id="notes" name="notes" rows={2} />
+            </div>
+
+          </FormSheetBody>
+
+          <FormSheetFooter>
             <Button type="submit" disabled={pending} className="rounded-full">
               {pending ? "Saving…" : "Record expense"}
             </Button>
-          </SheetFooter>
+          </FormSheetFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </FormSheetContent>
+    </FormSheet>
   )
 }
 

@@ -7,6 +7,7 @@ import type { Location, MovementType, StockTotals } from "@/lib/inventory/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { FormSheetBody, FormSheetFooter } from "@/components/shared/form-sheet"
 import { FormAlert, fmtQty } from "./primitives"
 import { SelectField } from "./select-field"
 
@@ -29,6 +30,10 @@ export interface MovementTarget {
  * The movement form proper — type, quantity, locations, reference, reason —
  * for one stock line. Used by the per-line "Move" sheet on a product page
  * and by the quick "Move stock" sheet on the inventory list.
+ *
+ * It renders as its host sheet's body and action bar — hence `contents` on the
+ * form itself — so the Record button stays pinned above the keyboard on a
+ * phone instead of sitting at the end of the scroll.
  */
 export function MovementForm({ target, locations }: { target: MovementTarget; locations: Location[] }) {
   const [state, action, pending] = useActionState(moveStockAction, undefined)
@@ -40,16 +45,16 @@ export function MovementForm({ target, locations }: { target: MovementTarget; lo
   const showTo = type === "IN" || type === "TRANSFER"
 
   return (
-    <form action={action} className="flex h-full flex-col">
-      <input type="hidden" name="size_id" value={target.sizeId} />
-      <input type="hidden" name="product_id" value={target.productId} />
+    <form action={action} className="contents">
+      <FormSheetBody className="grid content-start gap-5 space-y-0">
+        <input type="hidden" name="size_id" value={target.sizeId} />
+        <input type="hidden" name="product_id" value={target.productId} />
 
-      <div className="grid gap-5 px-4 pb-4">
         <FormAlert state={state} />
 
         <div className="grid gap-2">
           <Label>Movement</Label>
-          <div className="grid grid-cols-2 gap-2">
+          <div data-compact className="grid grid-cols-2 gap-2">
             {MOVEMENT_TYPES.map((t) => (
               <label
                 key={t.value}
@@ -112,13 +117,13 @@ export function MovementForm({ target, locations }: { target: MovementTarget; lo
           <Label htmlFor="ms-reason">Reason</Label>
           <Input id="ms-reason" name="reason" maxLength={200} disabled={pending} placeholder="Weekly stock take" />
         </div>
-      </div>
+      </FormSheetBody>
 
-      <div className="mt-auto flex items-center justify-end gap-2 border-t border-border/70 p-4">
+      <FormSheetFooter>
         <Button type="submit" disabled={pending || !locations.length} className="rounded-full">
           {pending ? "Recording..." : `Record ${meta.label.toLowerCase()}`}
         </Button>
-      </div>
+      </FormSheetFooter>
     </form>
   )
 }

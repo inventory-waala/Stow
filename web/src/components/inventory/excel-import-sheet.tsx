@@ -26,7 +26,15 @@ import {
   type SheetSummary,
 } from "@/lib/inventory/import/workbook"
 import { Button } from "@/components/ui/button"
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import {
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetDescription,
+  FormSheetFooter,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import { ImportReview } from "./import-review"
 
 /**
@@ -62,7 +70,7 @@ export function ExcelImportSheet({
   const [session, setSession] = useState(0)
 
   return (
-    <Sheet
+    <FormSheet
       open={open}
       onOpenChange={(next) => {
         // Remounting the flow on each open clears the previous workbook, the
@@ -71,7 +79,7 @@ export function ExcelImportSheet({
         setOpen(next)
       }}
     >
-      <SheetTrigger
+      <FormSheetTrigger
         render={
           <Button variant="outline" className="rounded-full px-4">
             <FileSpreadsheetIcon className="size-4" strokeWidth={2} />
@@ -80,7 +88,7 @@ export function ExcelImportSheet({
         }
       />
       <ImportFlow key={session} variantTypes={variantTypes} locations={locations} model={model} />
-    </Sheet>
+    </FormSheet>
   )
 }
 
@@ -208,22 +216,25 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
   const wide = step === "review"
 
   return (
-    <SheetContent className={wide ? "w-full overflow-y-auto sm:max-w-3xl!" : "w-full overflow-y-auto sm:max-w-xl!"}>
-      <SheetHeader>
-        <SheetTitle className="flex items-center gap-2">
-          <SparklesIcon className="size-4 text-brand" />
-          Import from Excel
-        </SheetTitle>
-        <SheetDescription>
+    <FormSheetContent width={wide ? "3xl" : "xl"}>
+      <FormSheetHeader
+        title={
+          <span className="flex items-center gap-2">
+            <SparklesIcon className="size-4 text-brand" />
+            Import from Excel
+          </span>
+        }
+      />
+
+      <FormSheetBody>
+        <FormSheetDescription>
           {step === "file" && "Your existing stock sheet is read and turned into a draft catalogue. You review it before anything is saved."}
           {step === "sheet" && `${workbook?.fileName} — pick the sheet that holds the stock list.`}
           {step === "confirm" && "Check what is about to be sent."}
           {step === "parsing" && "Reading the sheet. This takes a minute or two on a long one."}
           {step === "review" && "The draft. Nothing has been written to your inventory yet."}
-        </SheetDescription>
-      </SheetHeader>
+        </FormSheetDescription>
 
-      <div className="flex-1 space-y-4 overflow-y-auto px-4">
         {failure && <Failure {...failure} />}
 
         {step === "file" && <FilePicker onFile={onFile} reading={reading} />}
@@ -255,9 +266,9 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
             sheetName={sheet?.name ?? ""}
           />
         )}
-      </div>
+      </FormSheetBody>
 
-      <SheetFooter className="flex-row justify-between gap-2">
+      <FormSheetFooter className="sm:justify-between">
         {step === "sheet" && (
           <>
             <Button variant="ghost" onClick={() => { setStep("file"); setWorkbook(null); setPicked(null) }}>
@@ -295,8 +306,8 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
             Try another sheet
           </Button>
         )}
-      </SheetFooter>
-    </SheetContent>
+      </FormSheetFooter>
+    </FormSheetContent>
   )
 }
 

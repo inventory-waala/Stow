@@ -12,14 +12,14 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetDescription,
+  FormSheetFooter,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import { Textarea } from "@/components/ui/textarea"
 import { FormAlert } from "@/components/inventory/primitives"
 
@@ -103,8 +103,8 @@ export function RoleSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetTrigger
+    <FormSheet open={open} onOpenChange={onOpenChange}>
+      <FormSheetTrigger
         render={
           trigger ?? (
             <Button className="rounded-full px-4">
@@ -114,17 +114,16 @@ export function RoleSheet({
           )
         }
       />
-      <SheetContent className="flex w-full flex-col sm:max-w-lg!">
-        <SheetHeader>
-          <SheetTitle>{role ? `Edit ${role.name}` : "New role"}</SheetTitle>
-          <SheetDescription>
+      <FormSheetContent width="lg">
+        <FormSheetHeader title={role ? `Edit ${role.name}` : "New role"} />
+
+        <FormSheetBody className="space-y-5">
+          <FormSheetDescription>
             {role?.locked
               ? "This role always has full access. Its permissions cannot be changed."
               : "Tick what this role can do. People holding it pick up the change on their next page load."}
-          </SheetDescription>
-        </SheetHeader>
+          </FormSheetDescription>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-4 pb-4">
           <FormAlert state={error ? { error } : undefined} />
 
           <div className="grid gap-2">
@@ -197,9 +196,9 @@ export function RoleSheet({
               </div>
             ))}
           </div>
-        </div>
+        </FormSheetBody>
 
-        <SheetFooter>
+        <FormSheetFooter>
           <Button
             onClick={save}
             disabled={pending || (!renameable && !editable)}
@@ -207,8 +206,8 @@ export function RoleSheet({
           >
             {pending ? "Saving…" : role ? "Save role" : "Create role"}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </FormSheetFooter>
+      </FormSheetContent>
+    </FormSheet>
   )
 }

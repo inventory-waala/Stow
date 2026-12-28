@@ -13,14 +13,14 @@ import type { Json, VariantType } from "@/lib/inventory/types"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetDescription,
+  FormSheetFooter,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import { FieldBuilder } from "./field-builder"
 import { EmptyRow, FormAlert } from "./primitives"
 import { SelectField } from "./select-field"
@@ -70,16 +70,16 @@ function VariantTypeSheet({ type, trigger }: { type?: VariantType; trigger: Reac
   const [open, setOpen] = useState(false)
   const [session, setSession] = useState(0)
   return (
-    <Sheet
+    <FormSheet
       open={open}
       onOpenChange={(o) => {
         if (o) setSession((n) => n + 1)
         setOpen(o)
       }}
     >
-      <SheetTrigger render={trigger} />
+      <FormSheetTrigger render={trigger} />
       <VariantTypeSheetForm key={session} type={type} />
-    </Sheet>
+    </FormSheet>
   )
 }
 
@@ -104,18 +104,16 @@ function VariantTypeSheetForm({ type }: { type?: VariantType }) {
   const builderKey = editing ? type.id : templateId || "blank"
 
   return (
-    <SheetContent className="w-full overflow-y-auto sm:max-w-2xl!">
-      <form action={action} className="flex h-full flex-col">
-        <SheetHeader>
-          <SheetTitle>{editing ? type.name : "New variant type"}</SheetTitle>
-          <SheetDescription>
+    <FormSheetContent width="2xl">
+      <FormSheetHeader title={editing ? type.name : "New variant type"} />
+      <form action={action} className="contents">
+        <FormSheetBody className="grid content-start gap-5 space-y-0">
+          <FormSheetDescription>
             {editing
               ? "Changing this doesn't alter existing variants; ones that no longer fit are listed as violations."
               : "Decide what a variant of this kind records. Tick the one field whose values are priced and stocked separately."}
-          </SheetDescription>
-        </SheetHeader>
+          </FormSheetDescription>
 
-        <div className="grid gap-5 px-4 pb-4">
           <FormAlert state={state ?? delState} />
 
           {!editing ? (
@@ -172,9 +170,9 @@ function VariantTypeSheetForm({ type }: { type?: VariantType }) {
               emptyText="No fields yet. Variants of this type only have a name and one stock line."
             />
           </div>
-        </div>
+        </FormSheetBody>
 
-        <SheetFooter className="mt-auto flex-row items-center justify-between">
+        <FormSheetFooter className="sm:justify-between">
           {editing ? (
             <Button
               type="submit"
@@ -190,15 +188,13 @@ function VariantTypeSheetForm({ type }: { type?: VariantType }) {
               <Trash2Icon className="size-4" />
               {deleting ? "Deleting..." : "Delete"}
             </Button>
-          ) : (
-            <span />
-          )}
+          ) : null}
           <Button type="submit" disabled={pending || deleting} className="rounded-full px-6">
             {pending ? "Saving..." : editing ? "Save changes" : "Create variant type"}
           </Button>
-        </SheetFooter>
+        </FormSheetFooter>
       </form>
-    </SheetContent>
+    </FormSheetContent>
   )
 }
 

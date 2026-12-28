@@ -59,6 +59,11 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
+  // Shrinks the layout viewport when the soft keyboard comes up, instead of
+  // leaving it full height and letting the keyboard cover the bottom of the
+  // page. Form sheets pin their action bar to the bottom, so without this the
+  // Save button on a phone ends up behind the keyboard.
+  interactiveWidget: "resizes-content",
   // Matches --background in globals.css, so the phone's status bar blends in.
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#fcfcfa" },

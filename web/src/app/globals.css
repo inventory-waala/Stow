@@ -280,3 +280,22 @@
     animation: stow-breathe 2s ease-in-out infinite;
   }
 }
+
+/* ── Form sheets on a phone ──
+   Inside a form sheet (see components/shared/form-sheet.tsx) every control a
+   finger has to land on is at least 44px tall. The app's fields are h-8, which
+   is a comfortable mouse target and a poor thumb one, and this is the one
+   thing a utility class on each of a hundred fields would be the wrong way to
+   fix. `min-height` rather than `height` so the field's own `h-*` still
+   governs above the breakpoint, and anything inside a `data-compact` island —
+   the line-items grid, where a dense row is the point — is left alone. */
+@media (max-width: 639.98px) {
+  [data-slot="form-sheet-body"]
+    :is(
+      input:not([type="hidden"], [type="checkbox"], [type="radio"]),
+      textarea,
+      [data-slot="select-trigger"]
+    ):not([data-compact] *) {
+    min-height: 2.75rem;
+  }
+}

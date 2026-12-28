@@ -9,14 +9,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetDescription,
+  FormSheetFooter,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import {
   Dialog,
   DialogContent,
@@ -39,15 +39,23 @@ import { Card, CardList, CardTop, MetaLine, TableWrap } from "@/components/share
 import { EmptyRow, FormAlert } from "@/components/inventory/primitives"
 import { StatusBadge } from "@/components/commerce/status-badge"
 
-const FIELDS: Array<{ name: string; label: string; placeholder?: string }> = [
-  { name: "code", label: "Code", placeholder: "Internal reference" },
-  { name: "phone", label: "Phone" },
-  { name: "email", label: "Email" },
-  { name: "gstin", label: "GSTIN", placeholder: "22AAAAA0000A1Z5" },
-  { name: "pan", label: "PAN", placeholder: "AAAAA0000A" },
-  { name: "cin", label: "CIN" },
-  { name: "state", label: "State" },
-  { name: "division", label: "Division" },
+/** `type`/`inputMode` pick the phone keyboard each field is filled with. */
+const FIELDS: Array<{
+  name: string
+  label: string
+  placeholder?: string
+  type?: React.HTMLInputTypeAttribute
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]
+  autoCapitalize?: string
+}> = [
+  { name: "code", label: "Code", placeholder: "Internal reference", autoCapitalize: "characters" },
+  { name: "phone", label: "Phone", type: "tel", inputMode: "tel" },
+  { name: "email", label: "Email", type: "email", inputMode: "email", autoCapitalize: "none" },
+  { name: "gstin", label: "GSTIN", placeholder: "22AAAAA0000A1Z5", autoCapitalize: "characters" },
+  { name: "pan", label: "PAN", placeholder: "AAAAA0000A", autoCapitalize: "characters" },
+  { name: "cin", label: "CIN", autoCapitalize: "characters" },
+  { name: "state", label: "State", autoCapitalize: "words" },
+  { name: "division", label: "Division", autoCapitalize: "words" },
 ]
 
 export function NewSupplierSheet() {
@@ -56,14 +64,14 @@ export function NewSupplierSheet() {
   const [state, action, pending] = useActionState(createSupplier, undefined)
 
   return (
-    <Sheet
+    <FormSheet
       open={open}
       onOpenChange={(o) => {
         if (o) setSession((n) => n + 1)
         setOpen(o)
       }}
     >
-      <SheetTrigger
+      <FormSheetTrigger
         render={
           <Button className="rounded-full px-4">
             <PlusIcon className="size-4" />
@@ -71,49 +79,57 @@ export function NewSupplierSheet() {
           </Button>
         }
       />
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg!">
-        <SheetHeader>
-          <SheetTitle>New supplier</SheetTitle>
-          <SheetDescription>
-            Only a name is required. GSTIN and PAN are checked for shape, not
-            against any registry.
-          </SheetDescription>
-        </SheetHeader>
+      <FormSheetContent width="lg">
+        <FormSheetHeader title="New supplier" />
 
-        <form key={session} action={action} className="space-y-4 px-4 pb-4">
-          <FormAlert state={state} />
+        <form key={session} action={action} className="contents">
+          <FormSheetBody>
+            <FormSheetDescription>
+              Only a name is required. GSTIN and PAN are checked for shape, not
+              against any registry.
+            </FormSheetDescription>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="name">Name</Label>
-            <Input id="name" name="name" required autoFocus />
-          </div>
+            <FormAlert state={state} />
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            {FIELDS.map((f) => (
-              <div key={f.name} className="space-y-1.5">
-                <Label htmlFor={f.name}>{f.label}</Label>
-                <Input id={f.name} name={f.name} placeholder={f.placeholder} />
-              </div>
-            ))}
-          </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="name">Name</Label>
+              <Input id="name" name="name" required />
+            </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="address">Address</Label>
-            <Textarea id="address" name="address" rows={2} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="notes">Notes</Label>
-            <Textarea id="notes" name="notes" rows={2} />
-          </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {FIELDS.map((f) => (
+                <div key={f.name} className="space-y-1.5">
+                  <Label htmlFor={f.name}>{f.label}</Label>
+                  <Input
+                    id={f.name}
+                    name={f.name}
+                    placeholder={f.placeholder}
+                    type={f.type}
+                    inputMode={f.inputMode}
+                    autoCapitalize={f.autoCapitalize}
+                  />
+                </div>
+              ))}
+            </div>
 
-          <SheetFooter className="px-0">
+            <div className="space-y-1.5">
+              <Label htmlFor="address">Address</Label>
+              <Textarea id="address" name="address" rows={2} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="notes">Notes</Label>
+              <Textarea id="notes" name="notes" rows={2} />
+            </div>
+          </FormSheetBody>
+
+          <FormSheetFooter>
             <Button type="submit" disabled={pending} className="rounded-full">
               {pending ? "Saving…" : "Add supplier"}
             </Button>
-          </SheetFooter>
+          </FormSheetFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </FormSheetContent>
+    </FormSheet>
   )
 }
 
