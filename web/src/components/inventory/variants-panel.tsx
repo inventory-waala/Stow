@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, MetaLine, Stat, StatGrid } from "@/components/shared/mobile"
 import { MoveStockSheet } from "./move-stock-sheet"
 import { EmptyRow, FormAlert, OptionsText, fmtMoney, fmtQty } from "./primitives"
 import { BarcodeInput } from "./scanner/barcode-input"
@@ -149,61 +150,112 @@ function BarcodeCell({ productId, size }: { productId: string; size: Size }) {
   )
 }
 
+/** The stock lines of one variant: cards on phones, a nine-column table above. */
 function SizesTable({ productId, variant, locations }: { productId: string; variant: Variant; locations: Location[] }) {
   const axis = variant.variant_type?.axis_label
   const single = !!variant.variant_type && !axis
-  return (
-    <div className="overflow-x-auto">
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="pl-5">{axis ?? (single ? "Unit" : "Option")}</TableHead>
-            <TableHead>SKU</TableHead>
-            <TableHead>Barcode</TableHead>
-            <TableHead className="text-right">Cost</TableHead>
-            <TableHead className="text-right">Sell</TableHead>
-            <TableHead className="text-right">On hand</TableHead>
-            <TableHead className="text-right">Reserved</TableHead>
-            <TableHead>By location</TableHead>
-            <TableHead className="pr-5 text-right">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {variant.sizes.map((s: Size) => (
-            <TableRow key={s.id} className="border-border/70 align-top">
-              <TableCell className="pl-5 font-medium">{s.label}</TableCell>
-              <TableCell className="font-mono text-xs text-muted-foreground">{s.sku ?? "—"}</TableCell>
-              <TableCell>
-                <BarcodeCell productId={productId} size={s} />
-              </TableCell>
-              <TableCell className="text-right tabular">{fmtMoney(s.cost_price, s.currency)}</TableCell>
-              <TableCell className="text-right tabular">{fmtMoney(s.sell_price, s.currency)}</TableCell>
-              <TableCell className="text-right font-medium tabular">{fmtQty(s.stock_totals.quantity)}</TableCell>
-              <TableCell className="text-right tabular text-muted-foreground">{fmtQty(s.stock_totals.reserved)}</TableCell>
-              <TableCell className="text-xs text-muted-foreground">
-                {s.stock.filter((l) => Number(l.quantity) !== 0 || Number(l.reserved) !== 0).map((l) => (
-                  <div key={l.id} className="whitespace-nowrap">{l.location.code}: <span className="tabular text-foreground">{fmtQty(l.quantity)}</span></div>
-                ))}
-              </TableCell>
-              <TableCell className="pr-5 text-right">
-                <div className="inline-flex items-center gap-1">
-                  <MoveStockSheet productId={productId} variantName={variant.name} size={s} locations={locations} />
-                  {!single ? (
-                    <DeleteButton
-                      label={`Remove ${s.label}`}
-                      confirmText={`Remove ${s.label} from ${variant.name}? Its stock history is kept.`}
-                      disabled={variant.sizes.length <= 1}
-                      disabledHint="A variant keeps at least one line"
-                      action={() => deleteSizeAction(productId, s.id)}
-                    />
-                  ) : null}
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+  const axisLabel = axis ?? (single ? "Unit" : "Option")
+
+  /** Per-location stock, zero lines dropped — the same list in both layouts. */
+  const byLocation = (s: Size) =>
+    s.stock.filter((l) => Number(l.quantity) !== 0 || Number(l.reserved) !== 0)
+
+  const actions = (s: Size) => (
+    <div className="inline-flex items-center gap-1">
+      <MoveStockSheet productId={productId} variantName={variant.name} size={s} locations={locations} />
+      {!single ? (
+        <DeleteButton
+          label={`Remove ${s.label}`}
+          confirmText={`Remove ${s.label} from ${variant.name}? Its stock history is kept.`}
+          disabled={variant.sizes.length <= 1}
+          disabledHint="A variant keeps at least one line"
+          action={() => deleteSizeAction(productId, s.id)}
+        />
+      ) : null}
     </div>
+  )
+
+  return (
+    <>
+      <CardList className="border-t-0">
+        {variant.sizes.map((s: Size) => (
+          <Card key={s.id} className="space-y-2.5">
+            <CardTop>
+              <div className="min-w-0">
+                <p className="font-medium">
+                  <span className="text-xs font-normal text-muted-foreground">{axisLabel}: </span>
+                  {s.label}
+                </p>
+                {s.sku ? (
+                  <p className="font-mono text-xs text-muted-foreground">{s.sku}</p>
+                ) : null}
+              </div>
+              <div className="shrink-0">{actions(s)}</div>
+            </CardTop>
+
+            <StatGrid cols={2}>
+              <Stat label="On hand" value={fmtQty(s.stock_totals.quantity)} />
+              <Stat label="Reserved" value={fmtQty(s.stock_totals.reserved)} />
+              <Stat label="Cost" value={fmtMoney(s.cost_price, s.currency)} />
+              <Stat label="Sell" value={fmtMoney(s.sell_price, s.currency)} />
+            </StatGrid>
+
+            {byLocation(s).length ? (
+              <MetaLine
+                items={byLocation(s).map((l) => (
+                  <span key={l.id} className="whitespace-nowrap">
+                    {l.location.code}: <span className="tabular text-foreground">{fmtQty(l.quantity)}</span>
+                  </span>
+                ))}
+              />
+            ) : null}
+
+            <div className="pt-0.5">
+              <BarcodeCell productId={productId} size={s} />
+            </div>
+          </Card>
+        ))}
+      </CardList>
+
+      <div className="hidden overflow-x-auto sm:block">
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-5">{axisLabel}</TableHead>
+              <TableHead>SKU</TableHead>
+              <TableHead>Barcode</TableHead>
+              <TableHead className="text-right">Cost</TableHead>
+              <TableHead className="text-right">Sell</TableHead>
+              <TableHead className="text-right">On hand</TableHead>
+              <TableHead className="text-right">Reserved</TableHead>
+              <TableHead>By location</TableHead>
+              <TableHead className="pr-5 text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {variant.sizes.map((s: Size) => (
+              <TableRow key={s.id} className="border-border/70 align-top">
+                <TableCell className="pl-5 font-medium">{s.label}</TableCell>
+                <TableCell className="font-mono text-xs text-muted-foreground">{s.sku ?? "—"}</TableCell>
+                <TableCell>
+                  <BarcodeCell productId={productId} size={s} />
+                </TableCell>
+                <TableCell className="text-right tabular">{fmtMoney(s.cost_price, s.currency)}</TableCell>
+                <TableCell className="text-right tabular">{fmtMoney(s.sell_price, s.currency)}</TableCell>
+                <TableCell className="text-right font-medium tabular">{fmtQty(s.stock_totals.quantity)}</TableCell>
+                <TableCell className="text-right tabular text-muted-foreground">{fmtQty(s.stock_totals.reserved)}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">
+                  {byLocation(s).map((l) => (
+                    <div key={l.id} className="whitespace-nowrap">{l.location.code}: <span className="tabular text-foreground">{fmtQty(l.quantity)}</span></div>
+                  ))}
+                </TableCell>
+                <TableCell className="pr-5 text-right">{actions(s)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </>
   )
 }
 
