@@ -42,8 +42,13 @@ export function LoginForm({
       let assertion
       try {
         assertion = await startAuthentication({ optionsJSON: options as never })
-      } catch {
-        // The user dismissed the browser prompt; nothing to report.
+      } catch (err) {
+        // NotAllowedError is the user dismissing the prompt (or it timing
+        // out); anything else, like a wrong RP ID for this host, is a real
+        // failure the user should see rather than a button that does nothing.
+        if (err instanceof Error && err.name !== "NotAllowedError") {
+          setPasskeyError(err.message || "Your device could not use a passkey.")
+        }
         return
       }
       const result = await passkeyLoginAction(assertion, next)

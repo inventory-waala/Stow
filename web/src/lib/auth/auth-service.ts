@@ -30,6 +30,13 @@ export interface Profile {
   rbac_stale: boolean
 }
 
+/** `email` plus the page origin, so auth-service picks the matching RP ID. */
+function passkeyQuery(email: string, origin?: string) {
+  const params = new URLSearchParams({ email })
+  if (origin) params.set("origin", origin)
+  return params.toString()
+}
+
 export class AuthServiceError extends Error {
   constructor(
     public readonly status: number,
@@ -151,9 +158,9 @@ export const authApi = {
 
   // ── Passkeys (WebAuthn). Options/response bodies are opaque to us; the
   //    browser side is handled by @simplewebauthn/browser.
-  passkeyRegisterOptions: (email: string) =>
+  passkeyRegisterOptions: (email: string, origin?: string) =>
     authRequest<Record<string, unknown>>(
-      `/passkeys/register/generate-options?email=${encodeURIComponent(email)}`
+      `/passkeys/register/generate-options?${passkeyQuery(email, origin)}`
     ),
 
   passkeyRegisterVerify: (email: string, response: unknown) =>
@@ -162,9 +169,9 @@ export const authApi = {
       body: JSON.stringify({ email, response }),
     }),
 
-  passkeyLoginOptions: (email: string) =>
+  passkeyLoginOptions: (email: string, origin?: string) =>
     authRequest<Record<string, unknown>>(
-      `/passkeys/authenticate/generate-options?email=${encodeURIComponent(email)}`
+      `/passkeys/authenticate/generate-options?${passkeyQuery(email, origin)}`
     ),
 
   passkeyLoginVerify: (response: unknown) =>

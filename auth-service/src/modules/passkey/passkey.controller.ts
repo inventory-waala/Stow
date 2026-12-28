@@ -22,7 +22,10 @@ export class PasskeyController {
 
   @Get('register/generate-options')
   async generateRegistrationOptions(@Query() query: PasskeyEmailQueryDto) {
-    return this.passkeyService.generateRegistrationOptions(query.email);
+    return this.passkeyService.generateRegistrationOptions(
+      query.email,
+      query.origin,
+    );
   }
 
   @Post('register/verify')
@@ -32,7 +35,10 @@ export class PasskeyController {
 
   @Get('authenticate/generate-options')
   async generateAuthenticationOptions(@Query() query: PasskeyEmailQueryDto) {
-    return this.passkeyService.generateAuthenticationOptions(query.email);
+    return this.passkeyService.generateAuthenticationOptions(
+      query.email,
+      query.origin,
+    );
   }
 
   @Post('authenticate/verify')
@@ -57,6 +63,7 @@ export class PasskeyController {
     return this.passkeyService.generateTransactionOptions(
       body.userId,
       body.transactionId,
+      body.origin,
     );
   }
 

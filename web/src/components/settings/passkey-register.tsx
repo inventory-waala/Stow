@@ -36,7 +36,9 @@ export function PasskeyRegister() {
         setMessage(
           err instanceof Error && err.name === "NotAllowedError"
             ? "Registration was cancelled."
-            : "Your device could not create a passkey."
+            : err instanceof Error && err.message
+              ? err.message
+              : "Your device could not create a passkey."
         )
         return
       }

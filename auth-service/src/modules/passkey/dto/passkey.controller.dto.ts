@@ -1,4 +1,4 @@
-import { IsEmail, IsObject, IsString } from 'class-validator';
+import { IsEmail, IsObject, IsOptional, IsString } from 'class-validator';
 import type {
   AuthenticationResponseJSON,
   RegistrationResponseJSON,
@@ -7,6 +7,15 @@ import type {
 export class PasskeyEmailQueryDto {
   @IsEmail()
   email: string;
+
+  /**
+   * The web origin the ceremony runs on (scheme, host and port of the page).
+   * Must be in WEBAUTHN_ORIGINS. Optional for older clients, which get the
+   * first configured origin.
+   */
+  @IsOptional()
+  @IsString()
+  origin?: string;
 }
 
 /**
@@ -34,6 +43,11 @@ export class GenerateTransactionOptionsDto {
 
   @IsString()
   transactionId: string;
+
+  /** See PasskeyEmailQueryDto.origin. */
+  @IsOptional()
+  @IsString()
+  origin?: string;
 }
 
 export class VerifyTransactionDto {
