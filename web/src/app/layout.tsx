@@ -43,7 +43,12 @@ export const metadata: Metadata = {
   // is a static file rather than app/apple-icon.png, which Next would bundle
   // into the Cloudflare Worker.
   applicationName: "Stow",
-  icons: { apple: "/apple-touch-icon.png" },
+  // Setting `icons` here replaces the app/icon.svg file convention, so the
+  // favicon is listed too.
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    apple: "/apple-touch-icon.png",
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
