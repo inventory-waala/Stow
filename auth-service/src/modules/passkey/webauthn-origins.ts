@@ -83,8 +83,7 @@ export class WebAuthnOrigins {
     return this.entries
       .map(
         (e) =>
-          e.exact ??
-          `${e.protocol}//*.${e.host}${e.port ? `:${e.port}` : ''}`,
+          e.exact ?? `${e.protocol}//*.${e.host}${e.port ? `:${e.port}` : ''}`,
       )
       .join(', ');
   }
