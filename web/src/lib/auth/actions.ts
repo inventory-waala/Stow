@@ -6,6 +6,7 @@ import { z } from "zod"
 
 import { authApi, AuthServiceError } from "./auth-service"
 import { decodeAccessToken } from "./jwt"
+import { getRequestOrigin } from "./request-origin"
 import {
   clearSessionCookies,
   getSession,
@@ -280,7 +281,9 @@ export async function passkeyLoginOptionsAction(
     return { error: "Enter your email to sign in with a passkey" }
   }
   try {
-    return { options: await authApi.passkeyLoginOptions(email) }
+    return {
+      options: await authApi.passkeyLoginOptions(email, await getRequestOrigin()),
+    }
   } catch (err) {
     return { error: toMessage(err, "No passkey registered for this email") }
   }
@@ -306,7 +309,12 @@ export async function passkeyRegisterOptionsAction(): Promise<{
   const session = await getSession()
   if (!session) redirect("/login")
   try {
-    return { options: await authApi.passkeyRegisterOptions(session.claims.email) }
+    return {
+      options: await authApi.passkeyRegisterOptions(
+        session.claims.email,
+        await getRequestOrigin()
+      ),
+    }
   } catch (err) {
     return { error: toMessage(err, "Could not start passkey registration") }
   }

@@ -36,7 +36,7 @@ A dependency-free page that drives every flow below, shows the decoded JWT
 (tenant, roles, permissions, expiry) and logs each request/response.
 
 It is served on port **3000** on purpose: that origin is already in
-`CORS_ORIGINS` and matches `WEBAUTHN_EXPECTED_ORIGIN` / `WEBAUTHN_RP_ID`, so the
+`CORS_ORIGINS` and is the first entry in `WEBAUTHN_ORIGINS`, so the
 passkey ceremonies in section 10 work against a real authenticator (Windows
 Hello, Touch ID). Opening the file over `file://` will not work — the origin is
 `null` and CORS will reject it.

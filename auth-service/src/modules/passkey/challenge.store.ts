@@ -1,7 +1,17 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 
-interface StoredChallenge {
+/**
+ * What a ceremony needs to remember between its two halves: the challenge, and
+ * the origin and RP ID the options were generated for, so verification checks
+ * the response against the same host the browser was on.
+ */
+export interface Challenge {
   challenge: string;
+  origin: string;
+  rpID: string;
+}
+
+interface StoredChallenge extends Challenge {
   expiresAt: number;
 }
 
@@ -32,9 +42,9 @@ export class ChallengeStore implements OnModuleDestroy {
     60 * 1000,
   ).unref();
 
-  set(key: string, challenge: string): void {
+  set(key: string, challenge: Challenge): void {
     this.challenges.set(key, {
-      challenge,
+      ...challenge,
       expiresAt: Date.now() + this.ttlMs,
     });
   }
@@ -43,7 +53,7 @@ export class ChallengeStore implements OnModuleDestroy {
    * Returns the stored challenge and removes it — challenges are single use,
    * so a replay of the same assertion finds nothing the second time.
    */
-  consume(key: string): string | null {
+  consume(key: string): Challenge | null {
     const entry = this.challenges.get(key);
     if (!entry) return null;
 
@@ -51,7 +61,8 @@ export class ChallengeStore implements OnModuleDestroy {
 
     if (entry.expiresAt < Date.now()) return null;
 
-    return entry.challenge;
+    const { challenge, origin, rpID } = entry;
+    return { challenge, origin, rpID };
   }
 
   private sweep(): void {
