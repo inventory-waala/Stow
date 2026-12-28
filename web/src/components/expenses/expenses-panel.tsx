@@ -33,6 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, MetaLine, TableWrap } from "@/components/shared/mobile"
 import { EmptyRow, FormAlert, fmtMoney } from "@/components/inventory/primitives"
 import { SelectField } from "@/components/inventory/select-field"
 import { formatDateMedium } from "@/lib/format/date"
@@ -252,7 +253,44 @@ export function ExpensesTable({ items }: { items: Expense[] }) {
     )
   }
   return (
-    <div className="overflow-x-auto border-t border-border/70">
+    <>
+      <CardList>
+        {items.map((e) => (
+          <Card key={e.id}>
+            <CardTop>
+              <div className="min-w-0">
+                <p className="font-medium">{e.category}</p>
+                {e.description ? (
+                  <p className="text-xs text-muted-foreground">{e.description}</p>
+                ) : null}
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-mono font-medium tabular">
+                  {fmtMoney(e.total_amount, e.currency)}
+                </p>
+                {hasTax(e) ? (
+                  <p className="text-xs text-muted-foreground">
+                    incl. tax on {fmtMoney(e.amount, e.currency)}
+                  </p>
+                ) : null}
+              </div>
+            </CardTop>
+
+            <MetaLine
+              items={[
+                <span key="d" className="tabular">{formatDateMedium(e.expense_date)}</span>,
+                METHOD_LABELS[e.payment_method],
+                e.supplier?.name ?? null,
+                e.reference_no ? (
+                  <span key="r" className="font-mono">{e.reference_no}</span>
+                ) : null,
+              ]}
+            />
+          </Card>
+        ))}
+      </CardList>
+
+      <TableWrap>
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -298,6 +336,7 @@ export function ExpensesTable({ items }: { items: Expense[] }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+      </TableWrap>
+    </>
   )
 }

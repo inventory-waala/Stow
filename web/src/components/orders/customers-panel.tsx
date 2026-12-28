@@ -26,6 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, MetaLine, TableWrap } from "@/components/shared/mobile"
 import { EmptyRow, FormAlert } from "@/components/inventory/primitives"
 import { StatusBadge } from "@/components/commerce/status-badge"
 
@@ -110,7 +111,34 @@ export function CustomersTable({ items }: { items: Customer[] }) {
     return <EmptyRow>No customers yet. Add one to raise an order.</EmptyRow>
   }
   return (
-    <div className="overflow-x-auto border-t border-border/70">
+    <>
+      <CardList>
+        {items.map((c) => (
+          <Card key={c.id}>
+            <CardTop>
+              <div className="min-w-0">
+                <p className="font-medium">{c.name}</p>
+                {c.code ? (
+                  <p className="font-mono text-xs text-muted-foreground">{c.code}</p>
+                ) : null}
+              </div>
+              <div className="shrink-0">
+                <StatusBadge status={c.status} />
+              </div>
+            </CardTop>
+
+            <MetaLine
+              items={[
+                c.phone ?? c.email ?? null,
+                c.gstin ? <span key="g" className="font-mono">{c.gstin}</span> : null,
+                `${c._count?.orders ?? 0} ${(c._count?.orders ?? 0) === 1 ? "order" : "orders"}`,
+              ]}
+            />
+          </Card>
+        ))}
+      </CardList>
+
+      <TableWrap>
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -146,6 +174,7 @@ export function CustomersTable({ items }: { items: Customer[] }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+      </TableWrap>
+    </>
   )
 }

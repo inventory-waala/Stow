@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, MetaLine, TableWrap } from "@/components/shared/mobile"
 import { EmptyRow, fmtMoney } from "@/components/inventory/primitives"
 import { SelectField } from "@/components/inventory/select-field"
 import { StatusBadge } from "@/components/commerce/status-badge"
@@ -31,7 +32,7 @@ export function PurchaseFilters({
 }) {
   return (
     <form action="/purchases" className="flex w-full flex-wrap items-center gap-2 lg:max-w-2xl">
-      <div className="relative flex-1">
+      <div className="relative basis-full sm:flex-1 sm:basis-auto">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           name="q"
@@ -47,7 +48,7 @@ export function PurchaseFilters({
         name="status"
         defaultValue={status ?? ""}
         aria-label="Filter by status"
-        className="w-40"
+        className="w-32 flex-1 sm:w-40 sm:flex-none"
         options={[
           { value: "", label: "All statuses" },
           ...PURCHASE_STATUSES.map((s) => ({
@@ -61,7 +62,7 @@ export function PurchaseFilters({
         defaultValue={minAmount}
         inputMode="decimal"
         placeholder="Min ₹"
-        className="w-24"
+        className="w-20 flex-1 sm:w-24 sm:flex-none"
         aria-label="Minimum total"
       />
       <Input
@@ -69,7 +70,7 @@ export function PurchaseFilters({
         defaultValue={maxAmount}
         inputMode="decimal"
         placeholder="Max ₹"
-        className="w-24"
+        className="w-20 flex-1 sm:w-24 sm:flex-none"
         aria-label="Maximum total"
       />
       <Button type="submit" variant="outline" className="rounded-full">
@@ -88,8 +89,47 @@ export function PurchasesTable({ items }: { items: PurchaseOrder[] }) {
     )
   }
 
+
   return (
-    <div className="overflow-x-auto border-t border-border/70">
+    <>
+      <CardList>
+        {items.map((po) => (
+          <Card key={po.id}>
+            <CardTop>
+              <div className="min-w-0">
+                <Link
+                  href={`/purchases/${po.id}`}
+                  className="font-mono text-sm font-medium hover:underline"
+                >
+                  {po.invoice_no}
+                </Link>
+                <p className="truncate text-sm">{po.supplier?.name ?? "—"}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-mono font-medium tabular">
+                  {fmtMoney(po.total_amount, po.currency)}
+                </p>
+                <div className="mt-1 flex justify-end">
+                  <StatusBadge status={po.status} />
+                </div>
+              </div>
+            </CardTop>
+
+            <MetaLine
+              items={[
+                formatDate(po.order_date),
+                `${po.items?.length ?? 0} ${(po.items?.length ?? 0) === 1 ? "line" : "lines"}`,
+                po.supplier?.gstin ? (
+                  <span key="g" className="font-mono">{po.supplier.gstin}</span>
+                ) : null,
+                po.stock_posted_at ? "in stock" : null,
+              ]}
+            />
+          </Card>
+        ))}
+      </CardList>
+
+      <TableWrap>
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -139,6 +179,7 @@ export function PurchasesTable({ items }: { items: PurchaseOrder[] }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+      </TableWrap>
+    </>
   )
 }

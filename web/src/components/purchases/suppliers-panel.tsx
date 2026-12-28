@@ -35,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, MetaLine, TableWrap } from "@/components/shared/mobile"
 import { EmptyRow, FormAlert } from "@/components/inventory/primitives"
 import { StatusBadge } from "@/components/commerce/status-badge"
 
@@ -263,7 +264,43 @@ export function SuppliersTable({ items }: { items: Supplier[] }) {
   }
   return (
     <>
-      <div className="overflow-x-auto border-t border-border/70">
+      <CardList>
+        {items.map((s) => (
+          <Card
+            key={s.id}
+            onClick={() => setSelected(s)}
+            className="cursor-pointer"
+          >
+            <CardTop>
+              <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSelected(s)}
+                  className="block text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {s.name}
+                </button>
+                {s.code ? (
+                  <p className="font-mono text-xs text-muted-foreground">{s.code}</p>
+                ) : null}
+              </div>
+              <div className="shrink-0">
+                <StatusBadge status={s.status} />
+              </div>
+            </CardTop>
+
+            <MetaLine
+              items={[
+                s.phone ?? s.email ?? null,
+                s.gstin ? <span key="g" className="font-mono">{s.gstin}</span> : null,
+                `${s._count?.purchases ?? 0} ${(s._count?.purchases ?? 0) === 1 ? "order" : "orders"}`,
+              ]}
+            />
+          </Card>
+        ))}
+      </CardList>
+
+      <TableWrap>
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -314,7 +351,7 @@ export function SuppliersTable({ items }: { items: Supplier[] }) {
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableWrap>
 
       <SupplierDetailsDialog
         supplier={selected}

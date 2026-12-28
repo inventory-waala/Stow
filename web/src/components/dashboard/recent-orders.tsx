@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, MetaLine, TableWrap } from "@/components/shared/mobile"
 
 const STATUS: Record<OrderStatus, string> = {
   Shipped: "bg-brand-soft text-brand",
@@ -24,7 +25,7 @@ export function RecentOrders() {
   return (
     <section className="min-w-0 rounded-2xl border border-border/70 bg-card shadow-ambient">
       <div className="flex items-start justify-between gap-3 p-5 pb-4">
-        <div>
+        <div className="min-w-0">
           <h3 className="font-medium">Recent orders</h3>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Sales orders placed today and yesterday
@@ -41,7 +42,31 @@ export function RecentOrders() {
           <ArrowRightIcon className="size-3.5" />
         </Button>
       </div>
-      <div className="overflow-x-auto border-t border-border/70">
+      <CardList>
+        {ORDERS.map((o) => (
+          <Card key={o.id}>
+            <CardTop>
+              <div className="min-w-0">
+                <p className="font-mono text-xs tabular">{o.id}</p>
+                <p className="truncate text-sm font-medium">{o.customer}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-medium tabular">{o.total}</p>
+                <span
+                  className={cn(
+                    "mt-1 inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium",
+                    STATUS[o.status]
+                  )}
+                >
+                  {o.status}
+                </span>
+              </div>
+            </CardTop>
+            <MetaLine items={[`${o.items} items`, o.placed]} />
+          </Card>
+        ))}
+      </CardList>
+      <TableWrap>
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -77,7 +102,7 @@ export function RecentOrders() {
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableWrap>
     </section>
   )
 }
