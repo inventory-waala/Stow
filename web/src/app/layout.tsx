@@ -1,6 +1,7 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 
+import { ServiceWorker } from "@/components/pwa/service-worker"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -38,6 +39,24 @@ export const metadata: Metadata = {
     images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
   },
   twitter: { card: "summary_large_image" },
+  // Installable app (PWA). Icons live in public/icons; the iPhone home-screen
+  // icon is app/apple-icon.png.
+  applicationName: "Stow",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Stow",
+    statusBarStyle: "default",
+  },
+  formatDetection: { telephone: false },
+}
+
+export const viewport: Viewport = {
+  // Matches --background in globals.css, so the phone's status bar blends in.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fcfcfa" },
+    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+  ],
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -57,6 +76,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
           <TooltipProvider>{children}</TooltipProvider>
           <Toaster richColors />
+          <ServiceWorker />
         </ThemeProvider>
       </body>
     </html>

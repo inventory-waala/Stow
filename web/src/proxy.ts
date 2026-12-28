@@ -130,8 +130,10 @@ function setCookie(res: NextResponse, name: string, value: string) {
 }
 
 export const config = {
-  // Everything except Next internals, static assets and generated metadata routes.
+  // Everything except Next internals, static assets, generated metadata routes
+  // and the PWA files (manifest, service worker, offline page), which must load
+  // signed out or the browser can't install the app.
   matcher: [
-    "/((?!_next/static|_next/image|opengraph-image|twitter-image|icon|apple-icon|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|opengraph-image|twitter-image|icon|apple-icon|manifest\\.webmanifest$|sw\\.js$|offline\\.html$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 }

@@ -47,3 +47,24 @@ Requires `auth-service` on `AUTH_SERVICE_URL`. Note `auth-service`'s dev console
 - Prefer whole **blocks** (`login-04`, `dashboard-01`) over assembling primitives.
 - App code lives outside `ui/`: `components/landing`, `components/auth`,
   `components/settings`, `components/brand`, plus the sidebar/nav files.
+
+## Install on a phone (PWA)
+
+Stow can be added to a phone's home screen and opens in its own window, without the browser bar.
+
+- **Android (Chrome):** open the site, then menu → **Install app** (or the install prompt).
+- **iPhone (Safari):** Share → **Add to Home Screen**.
+
+Pieces:
+
+| File | What |
+|---|---|
+| `public/manifest.webmanifest` | Name, icons, colours, `display: standalone`, opens at `/dashboard` |
+| `public/icons/*.png`, `src/app/apple-icon.png` | App icons (192, 512, maskable 512, iPhone 180), drawn from the Stow mark in `src/app/icon.svg` |
+| `public/sw.js` | Service worker: caches only hashed `/_next/static/*` files and icons; pages, RSC payloads, `/api/*` and server actions always go to the network, so no signed-in data is ever served from a cache |
+| `public/offline.html` | Shown instead of the browser's error page when a page can't load |
+| `src/components/pwa/service-worker.tsx` | Registers the worker, production builds only |
+
+`src/proxy.ts` skips the manifest, worker and offline page so they load signed out.
+To clear every cache the worker made after a change to its rules, bump `VERSION` in `public/sw.js`.
+Installing needs HTTPS (or `localhost`), so test it on the deployed site or with `next build && next start`.

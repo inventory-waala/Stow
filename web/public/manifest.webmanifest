@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Stow",
+  "short_name": "Stow",
+  "description": "Track stock, purchases and orders across every location, with counts that stay accurate and alerts before you run out.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fcfcfa",
+  "theme_color": "#fcfcfa",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
