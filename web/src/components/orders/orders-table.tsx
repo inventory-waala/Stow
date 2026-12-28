@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, MetaLine, TableWrap } from "@/components/shared/mobile"
 import { EmptyRow, fmtMoney } from "@/components/inventory/primitives"
 import { SelectField } from "@/components/inventory/select-field"
 import { StatusBadge } from "@/components/commerce/status-badge"
@@ -31,7 +32,7 @@ export function OrderFilters({
 }) {
   return (
     <form action="/orders" className="flex w-full flex-wrap items-center gap-2 lg:max-w-2xl">
-      <div className="relative flex-1">
+      <div className="relative basis-full sm:flex-1 sm:basis-auto">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           name="q"
@@ -45,7 +46,7 @@ export function OrderFilters({
         name="status"
         defaultValue={status ?? ""}
         aria-label="Filter by status"
-        className="w-40"
+        className="w-32 flex-1 sm:w-40 sm:flex-none"
         options={[
           { value: "", label: "All statuses" },
           ...ORDER_STATUSES.map((s) => ({
@@ -59,7 +60,7 @@ export function OrderFilters({
         defaultValue={minAmount}
         inputMode="decimal"
         placeholder="Min ₹"
-        className="w-24"
+        className="w-20 flex-1 sm:w-24 sm:flex-none"
         aria-label="Minimum total"
       />
       <Input
@@ -67,7 +68,7 @@ export function OrderFilters({
         defaultValue={maxAmount}
         inputMode="decimal"
         placeholder="Max ₹"
-        className="w-24"
+        className="w-20 flex-1 sm:w-24 sm:flex-none"
         aria-label="Maximum total"
       />
       <Button type="submit" variant="outline" className="rounded-full">
@@ -82,8 +83,51 @@ export function OrdersTable({ items }: { items: Order[] }) {
     return <EmptyRow>No orders yet. Raise one to sell stock to a customer.</EmptyRow>
   }
 
+
   return (
-    <div className="overflow-x-auto border-t border-border/70">
+    <>
+      <CardList>
+        {items.map((order) => (
+          <Card key={order.id}>
+            <CardTop>
+              <div className="min-w-0">
+                <Link
+                  href={`/orders/${order.id}`}
+                  className="font-mono text-sm font-medium hover:underline"
+                >
+                  {order.invoice_no}
+                </Link>
+                <p className="truncate text-sm">{order.customer?.name ?? "—"}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-mono font-medium tabular">
+                  {fmtMoney(order.total_amount, order.currency)}
+                </p>
+                <div className="mt-1 flex justify-end">
+                  <StatusBadge status={order.status} />
+                </div>
+              </div>
+            </CardTop>
+
+            <MetaLine
+              items={[
+                formatDate(order.order_date),
+                `${order.items?.length ?? 0} ${(order.items?.length ?? 0) === 1 ? "line" : "lines"}`,
+                order.customer?.phone ? (
+                  <span key="p" className="font-mono">{order.customer.phone}</span>
+                ) : null,
+                order.stock_posted_at
+                  ? "shipped"
+                  : order.reserved_at
+                    ? "stock held"
+                    : null,
+              ]}
+            />
+          </Card>
+        ))}
+      </CardList>
+
+      <TableWrap>
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -136,6 +180,7 @@ export function OrdersTable({ items }: { items: Order[] }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+      </TableWrap>
+    </>
   )
 }

@@ -143,6 +143,10 @@ export function useEnterAdvances() {
  *
  * Where it differs is that the key is printed next to a real label rather than
  * abbreviated into something you have to already know.
+ *
+ * It is a keyboard affordance, so it is hidden below `lg` — on a phone every
+ * row of it is a shortcut that cannot be pressed, and the one action that
+ * matters there is the Save button pinned in the sheet's action bar.
  */
 export function ActionRail({
   actions,
@@ -155,7 +159,7 @@ export function ActionRail({
     <nav
       aria-label="Voucher actions"
       className={cn(
-        "flex gap-1.5 overflow-x-auto lg:flex-col lg:overflow-visible",
+        "hidden gap-1.5 overflow-x-auto lg:flex lg:flex-col lg:overflow-visible",
         className
       )}
     >
@@ -257,13 +261,19 @@ export function ShortcutHelp({
   )
 }
 
-/** The "press ? for keys" nudge, so the rail is discoverable at all. */
+/**
+ * The "press ? for keys" nudge, so the rail is discoverable at all.
+ *
+ * Hidden below `lg`, with the rail it advertises: a phone has no modifier keys
+ * to press, so on a touch screen it is a button that only promises a list of
+ * things you cannot do.
+ */
 export function ShortcutHint({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+      className="hidden items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground lg:inline-flex"
     >
       <KeyboardIcon className="size-3.5" />
       Keys

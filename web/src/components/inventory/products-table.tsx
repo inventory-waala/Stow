@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, Stat, StatGrid, TableWrap } from "@/components/shared/mobile"
 import { EmptyRow, fmtQty } from "./primitives"
 import { QuickStockSheet } from "./quick-stock-sheet"
 
@@ -57,29 +58,61 @@ export function ProductSearch({ q }: { q?: string }) {
   )
 }
 
+
+/** The Move trigger, shared by both layouts. */
+function MoveButton({
+  product,
+  items,
+  locations,
+  className,
+}: {
+  product: ProductListItem
+  items: ProductListItem[]
+  locations: Location[]
+  className?: string
+}) {
+  return (
+    <QuickStockSheet
+      products={items}
+      locations={locations}
+      productId={product.id}
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn("rounded-full", className)}
+          aria-label={`Move stock of ${product.name}`}
+        >
+          <ArrowLeftRightIcon className="size-3.5" />
+          Move
+        </Button>
+      }
+    />
+  )
+}
+
 export function ProductsTable({ items, locations }: { items: ProductListItem[]; locations: Location[] }) {
   if (!items.length) {
     return <EmptyRow>No products yet. Create the first one to start tracking stock.</EmptyRow>
   }
   return (
-    <div className="overflow-x-auto border-t border-border/70">
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="pl-5">Product</TableHead>
-            <TableHead className="text-right">Variants</TableHead>
-            <TableHead className="text-right">Sizes</TableHead>
-            <TableHead className="text-right">On hand</TableHead>
-            <TableHead className="text-right">Available</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="pr-5 text-right">Stock</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {items.map((p) => (
-            <TableRow key={p.id} className="border-border/70">
-              <TableCell className="pl-5">
-                <Link href={`/inventory/${p.id}`} className="font-medium underline-offset-4 hover:underline">
+    <>
+      {/*
+        Phones get cards. Seven columns only read well once there is room for
+        them; below that the table becomes a horizontal scroll, where the
+        product name — the one thing you are looking for — slides out of view
+        as soon as you reach for a number. Nothing is hidden in either layout:
+        a stock figure you cannot see is one you will not trust.
+      */}
+      <CardList>
+        {items.map((p) => (
+          <Card key={p.id} className="space-y-3">
+            <CardTop>
+              <div className="min-w-0">
+                <Link
+                  href={`/inventory/${p.id}`}
+                  className="font-medium underline-offset-4 hover:underline"
+                >
                   {p.name}
                 </Link>
                 {p.code ? (
@@ -88,31 +121,67 @@ export function ProductsTable({ items, locations }: { items: ProductListItem[]; 
                 {p.tags.length ? (
                   <div className="mt-0.5 text-xs text-muted-foreground">{p.tags.join(" · ")}</div>
                 ) : null}
-              </TableCell>
-              <TableCell className="text-right tabular">{p.variant_count}</TableCell>
-              <TableCell className="text-right tabular">{p.size_count}</TableCell>
-              <TableCell className="text-right tabular">{fmtQty(p.stock.quantity)}</TableCell>
-              <TableCell className="text-right tabular">{fmtQty(p.stock.available)}</TableCell>
-              <TableCell>
+              </div>
+              <div className="shrink-0">
                 <StatusPill status={p.status} />
-              </TableCell>
-              <TableCell className="pr-5 text-right">
-                <QuickStockSheet
-                  products={items}
-                  locations={locations}
-                  productId={p.id}
-                  trigger={
-                    <Button variant="ghost" size="sm" className="rounded-full" aria-label={`Move stock of ${p.name}`}>
-                      <ArrowLeftRightIcon className="size-3.5" />
-                      Move
-                    </Button>
-                  }
-                />
-              </TableCell>
+              </div>
+            </CardTop>
+
+            <div className="flex items-end justify-between gap-3">
+              <StatGrid cols={4} className="min-w-0 flex-1">
+                <Stat label="On hand" value={fmtQty(p.stock.quantity)} />
+                <Stat label="Available" value={fmtQty(p.stock.available)} />
+                <Stat label="Variants" value={p.variant_count} />
+                <Stat label="Sizes" value={p.size_count} />
+              </StatGrid>
+              <MoveButton product={p} items={items} locations={locations} className="-mr-2 shrink-0" />
+            </div>
+          </Card>
+        ))}
+      </CardList>
+
+      <TableWrap>
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-5">Product</TableHead>
+              <TableHead className="text-right">Variants</TableHead>
+              <TableHead className="text-right">Sizes</TableHead>
+              <TableHead className="text-right">On hand</TableHead>
+              <TableHead className="text-right">Available</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="pr-5 text-right">Stock</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+          </TableHeader>
+          <TableBody>
+            {items.map((p) => (
+              <TableRow key={p.id} className="border-border/70">
+                <TableCell className="pl-5">
+                  <Link href={`/inventory/${p.id}`} className="font-medium underline-offset-4 hover:underline">
+                    {p.name}
+                  </Link>
+                  {p.code ? (
+                    <span className="ml-2 font-mono text-xs text-muted-foreground">{p.code}</span>
+                  ) : null}
+                  {p.tags.length ? (
+                    <div className="mt-0.5 text-xs text-muted-foreground">{p.tags.join(" · ")}</div>
+                  ) : null}
+                </TableCell>
+                <TableCell className="text-right tabular">{p.variant_count}</TableCell>
+                <TableCell className="text-right tabular">{p.size_count}</TableCell>
+                <TableCell className="text-right tabular">{fmtQty(p.stock.quantity)}</TableCell>
+                <TableCell className="text-right tabular">{fmtQty(p.stock.available)}</TableCell>
+                <TableCell>
+                  <StatusPill status={p.status} />
+                </TableCell>
+                <TableCell className="pr-5 text-right">
+                  <MoveButton product={p} items={items} locations={locations} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableWrap>
+    </>
   )
 }

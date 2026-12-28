@@ -11,7 +11,15 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import {
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetDescription,
+  FormSheetFooter,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import { FormAlert } from "./primitives"
 import { BarcodeInput } from "./scanner/barcode-input"
 import { SchemaFields } from "./schema-fields"
@@ -49,7 +57,7 @@ export function NewProductSheet({ variantTypes, locations = [] }: { variantTypes
   const [created, setCreated] = useState<ActionState>(undefined)
 
   return (
-    <Sheet
+    <FormSheet
       open={open}
       onOpenChange={(o) => {
         if (o) {
@@ -59,7 +67,7 @@ export function NewProductSheet({ variantTypes, locations = [] }: { variantTypes
         setOpen(o)
       }}
     >
-      <SheetTrigger
+      <FormSheetTrigger
         render={
           <Button className="rounded-full px-4">
             <PlusIcon className="size-4" strokeWidth={2} />
@@ -78,7 +86,7 @@ export function NewProductSheet({ variantTypes, locations = [] }: { variantTypes
         }}
         onDismiss={() => setCreated(undefined)}
       />
-    </Sheet>
+    </FormSheet>
   )
 }
 
@@ -147,7 +155,8 @@ function NewProductForm({
   }, [state])
 
   return (
-    <SheetContent className="w-full overflow-y-auto sm:max-w-2xl!">
+    <FormSheetContent width="2xl">
+      <FormSheetHeader title="New product" />
       <form
         // Submitting through onSubmit, not the form's action, keeps what was
         // typed on screen when the server sends back an error; React clears a
@@ -157,20 +166,19 @@ function NewProductForm({
           const fd = new FormData(e.currentTarget)
           startTransition(() => action(fd))
         }}
-        className="flex h-full flex-col"
+        className="contents"
       >
-        <SheetHeader>
-          <SheetTitle>New product</SheetTitle>
-          <SheetDescription>Name it, price it and say how many you have. Turn on sizes or colours if it comes in more than one.</SheetDescription>
-        </SheetHeader>
-
-        <div className="grid gap-5 px-4 pb-4">
+        <FormSheetBody className="grid content-start gap-5 space-y-0">
+          <FormSheetDescription>
+            Name it, price it and say how many you have. Turn on sizes or
+            colours if it comes in more than one.
+          </FormSheetDescription>
           <CreatedNotice state={created} onDismiss={onDismiss} />
           <FormAlert state={state?.error ? state : undefined} />
 
           <div className="grid gap-2">
             <Label htmlFor="np-name">Name</Label>
-            <Input id="np-name" name="name" required maxLength={200} disabled={pending} autoFocus placeholder="Product name" />
+            <Input id="np-name" name="name" required maxLength={200} disabled={pending} placeholder="Product name" />
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2">
@@ -259,14 +267,14 @@ function NewProductForm({
               </div>
             </div>
           </details>
-        </div>
+        </FormSheetBody>
 
-        <SheetFooter className="mt-auto">
+        <FormSheetFooter>
           <Button type="submit" disabled={pending} className="rounded-full">
             {pending ? "Creating..." : "Create product"}
           </Button>
-        </SheetFooter>
+        </FormSheetFooter>
       </form>
-    </SheetContent>
+    </FormSheetContent>
   )
 }

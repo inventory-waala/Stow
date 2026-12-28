@@ -10,6 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Card, CardList, CardTop, MetaLine, TableWrap } from "@/components/shared/mobile"
 import { MovementsTable } from "@/components/inventory/movements-table"
 import { EmptyRow, Panel, ServiceNotice, SizeText, fmtQty } from "@/components/inventory/primitives"
 
@@ -26,7 +27,37 @@ export default async function ActivityPage() {
         {!low.ok ? (
           <ServiceNotice message={low.error} />
         ) : low.data.items.length ? (
-          <div className="overflow-x-auto border-t border-border/70">
+          <>
+            <CardList>
+              {low.data.items.map((l) => (
+                <Card key={l.id}>
+                  <CardTop>
+                    <div className="min-w-0">
+                      <Link
+                        href={`/inventory/${l.size.variant.product.id}`}
+                        className="font-medium underline-offset-4 hover:underline"
+                      >
+                        {l.size.variant.product.name}
+                      </Link>
+                      <div className="text-xs text-muted-foreground">
+                        <SizeText size={l.size} />
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="font-medium tabular text-destructive">
+                        {fmtQty(Number(l.quantity) - Number(l.reserved))}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">available</p>
+                    </div>
+                  </CardTop>
+                  <MetaLine
+                    items={[l.location.name, `reorder at ${fmtQty(l.reorder_at)}`]}
+                  />
+                </Card>
+              ))}
+            </CardList>
+
+            <TableWrap>
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -56,7 +87,8 @@ export default async function ActivityPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+            </TableWrap>
+          </>
         ) : (
           <EmptyRow>Nothing is below its reorder point.</EmptyRow>
         )}

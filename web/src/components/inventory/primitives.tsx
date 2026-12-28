@@ -61,8 +61,8 @@ export function Panel({
         className
       )}
     >
-      <div className="flex items-start justify-between gap-3 p-5 pb-4">
-        <div>
+      <div className="flex flex-col gap-3 p-5 pb-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
           <h3 className="font-medium">{title}</h3>
           {description ? (
             <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>

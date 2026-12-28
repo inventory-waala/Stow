@@ -8,14 +8,14 @@ import { updateTenantAction } from "@/lib/auth/actions"
 import type { Tenant } from "@/lib/auth/auth-service"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetDescription,
+  FormSheetFooter,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -43,8 +43,8 @@ export function EditWorkspaceDialog({ tenant }: { tenant: Tenant }) {
   }, [state])
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
+    <FormSheet open={open} onOpenChange={setOpen}>
+      <FormSheetTrigger
         render={
           <Button variant="outline" className="rounded-full">
             <PencilIcon className="size-3.5" />
@@ -52,13 +52,8 @@ export function EditWorkspaceDialog({ tenant }: { tenant: Tenant }) {
           </Button>
         }
       />
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Edit workspace</DialogTitle>
-          <DialogDescription>
-            The name appears in the workspace switcher and on your invoices.
-          </DialogDescription>
-        </DialogHeader>
+      <FormSheetContent desktop="dialog" width="lg">
+        <FormSheetHeader title="Edit workspace" />
 
         {/*
           Keyed on the row version. These fields are uncontrolled, and saving
@@ -68,53 +63,59 @@ export function EditWorkspaceDialog({ tenant }: { tenant: Tenant }) {
           contradiction. Remounting the form initialises them from the saved
           workspace instead.
         */}
-        <form key={tenant.updated_at} action={action} className="space-y-5">
-          {state?.error ? (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
-            >
-              <CircleAlertIcon className="size-4 shrink-0" />
-              {state.error}
+        <form key={tenant.updated_at} action={action} className="contents">
+          <FormSheetBody className="space-y-5">
+            <FormSheetDescription>
+              The name appears in the workspace switcher and on your invoices.
+            </FormSheetDescription>
+
+            {state?.error ? (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+              >
+                <CircleAlertIcon className="size-4 shrink-0" />
+                {state.error}
+              </div>
+            ) : null}
+
+            <div className="grid gap-2">
+              <Label htmlFor="workspace-name">Company name</Label>
+              <Input
+                id="workspace-name"
+                name="name"
+                defaultValue={tenant.name}
+                required
+                maxLength={100}
+                disabled={pending}
+                aria-invalid={state?.field === "name" || undefined}
+              />
             </div>
-          ) : null}
 
-          <div className="grid gap-2">
-            <Label htmlFor="workspace-name">Company name</Label>
-            <Input
-              id="workspace-name"
-              name="name"
-              defaultValue={tenant.name}
-              required
-              maxLength={100}
-              disabled={pending}
-              autoFocus
-              aria-invalid={state?.field === "name" || undefined}
-            />
-          </div>
+            <div className="grid gap-2">
+              <Label htmlFor="workspace-description">Description</Label>
+              <Textarea
+                id="workspace-description"
+                name="description"
+                defaultValue={tenant.description ?? ""}
+                placeholder="What this company sells and where"
+                className="resize-none"
+                rows={3}
+                maxLength={500}
+                disabled={pending}
+                aria-invalid={state?.field === "description" || undefined}
+              />
+            </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="workspace-description">Description</Label>
-            <Textarea
-              id="workspace-description"
-              name="description"
-              defaultValue={tenant.description ?? ""}
-              placeholder="What this company sells and where"
-              className="resize-none"
-              rows={3}
-              maxLength={500}
-              disabled={pending}
-              aria-invalid={state?.field === "description" || undefined}
-            />
-          </div>
+          </FormSheetBody>
 
-          <DialogFooter>
+          <FormSheetFooter>
             <Button type="submit" disabled={pending} className="rounded-full px-6">
               {pending ? "Saving…" : "Save changes"}
             </Button>
-          </DialogFooter>
+          </FormSheetFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </FormSheetContent>
+    </FormSheet>
   )
 }

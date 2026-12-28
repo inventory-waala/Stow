@@ -8,13 +8,12 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import { MovementForm } from "./movement-form"
 import { fmtQty } from "./primitives"
 import { ScanButton } from "./scanner/scan-button"
@@ -103,7 +102,7 @@ export function QuickStockSheet({
   const [open, setOpen] = useState(defaultOpen)
   const [session, setSession] = useState(0)
   return (
-    <Sheet
+    <FormSheet
       open={open}
       onOpenChange={(o) => {
         if (o) setSession((n) => n + 1)
@@ -112,7 +111,7 @@ export function QuickStockSheet({
       }}
     >
       {trigger === null ? null : (
-        <SheetTrigger
+        <FormSheetTrigger
           render={
             trigger ?? (
               <Button variant="outline" className="rounded-full px-4">
@@ -124,7 +123,7 @@ export function QuickStockSheet({
         />
       )}
       <QuickStockBody key={session} products={products} locations={locations} productId={productId} initialQuery={initialQuery} />
-    </Sheet>
+    </FormSheet>
   )
 }
 
@@ -192,11 +191,11 @@ function QuickStockBody({
   const scoped = productId ? products.find((p) => p.id === productId) : undefined
 
   return (
-    <SheetContent className="w-full overflow-y-auto sm:max-w-md!">
-      <SheetHeader>
-        <SheetTitle>{picked ? `Move stock — ${lineTitle(picked)}` : scoped ? `Move stock — ${scoped.name}` : "Move stock"}</SheetTitle>
-        <SheetDescription>
-          {picked ? (
+    <FormSheetContent width="md">
+      <FormSheetHeader
+        title={picked ? `Move stock — ${lineTitle(picked)}` : scoped ? `Move stock — ${scoped.name}` : "Move stock"}
+        subtitle={
+          picked ? (
             <>
               {lineDetail(picked)}
               {" · "}
@@ -205,10 +204,10 @@ function QuickStockBody({
               </button>
             </>
           ) : (
-            "Pick the line to move: search by product, variant, SKU or scan a barcode."
-          )}
-        </SheetDescription>
-      </SheetHeader>
+            "Search by product, variant, SKU or scan a barcode."
+          )
+        }
+      />
 
       {picked ? (
         <MovementForm
@@ -217,9 +216,11 @@ function QuickStockBody({
           locations={locations}
         />
       ) : (
-        <LinePicker lines={lines} query={query} onQuery={setQuery} onPick={setPicked} className="px-4 pb-4" />
+        <FormSheetBody className="space-y-0">
+          <LinePicker lines={lines} query={query} onQuery={setQuery} onPick={setPicked} />
+        </FormSheetBody>
       )}
-    </SheetContent>
+    </FormSheetContent>
   )
 }
 

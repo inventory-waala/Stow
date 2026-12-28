@@ -10,14 +10,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetDescription,
+  FormSheetFooter,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import { SelectField } from "@/components/inventory/select-field"
 import { FormAlert } from "@/components/inventory/primitives"
 
@@ -45,14 +45,14 @@ export function InviteSheet({ roles }: { roles: TeamRoleDetail[] }) {
   const fallback = roles[roles.length - 1]?.id ?? ""
 
   return (
-    <Sheet
+    <FormSheet
       open={open}
       onOpenChange={(next) => {
         if (next) setSession((n) => n + 1)
         setOpen(next)
       }}
     >
-      <SheetTrigger
+      <FormSheetTrigger
         render={
           <Button className="rounded-full px-4">
             <UserPlusIcon className="size-4" />
@@ -60,17 +60,17 @@ export function InviteSheet({ roles }: { roles: TeamRoleDetail[] }) {
           </Button>
         }
       />
-      <SheetContent className="w-full sm:max-w-md!">
-        <SheetHeader>
-          <SheetTitle>Invite someone</SheetTitle>
-          <SheetDescription>
-            They get an email with a link that expires in 7 days. It only works
-            for the address you send it to.
-          </SheetDescription>
-        </SheetHeader>
+      <FormSheetContent width="md">
+        <FormSheetHeader title="Invite someone" />
 
-        <form key={session} action={action} className="space-y-5 px-4 pb-4">
-          <FormAlert state={state} />
+        <form key={session} action={action} className="contents">
+          <FormSheetBody className="space-y-5">
+            <FormSheetDescription>
+              They get an email with a link that expires in 7 days. It only
+              works for the address you send it to.
+            </FormSheetDescription>
+
+            <FormAlert state={state} />
 
           <div className="grid gap-2">
             <Label htmlFor="invite-email">Email</Label>
@@ -80,7 +80,6 @@ export function InviteSheet({ roles }: { roles: TeamRoleDetail[] }) {
               type="email"
               placeholder="name@company.com"
               required
-              autoFocus
               disabled={pending}
               aria-invalid={state?.field === "email" || undefined}
             />
@@ -100,13 +99,15 @@ export function InviteSheet({ roles }: { roles: TeamRoleDetail[] }) {
             />
           </div>
 
-          <SheetFooter>
+          </FormSheetBody>
+
+          <FormSheetFooter>
             <Button type="submit" disabled={pending} className="rounded-full">
               {pending ? "Sending…" : "Send invitation"}
             </Button>
-          </SheetFooter>
+          </FormSheetFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </FormSheetContent>
+    </FormSheet>
   )
 }

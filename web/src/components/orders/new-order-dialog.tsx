@@ -11,14 +11,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetDescription,
+  FormSheetFooter,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import { Textarea } from "@/components/ui/textarea"
 import { FormAlert } from "@/components/inventory/primitives"
 import { SelectField } from "@/components/inventory/select-field"
@@ -134,7 +134,7 @@ export function NewOrderDialog({
   const created = state?.success && state.id && !dismissed ? state : undefined
 
   return (
-    <Dialog
+    <FormSheet
       open={open}
       onOpenChange={(o) => {
         if (o) {
@@ -144,7 +144,7 @@ export function NewOrderDialog({
         setOpen(o)
       }}
     >
-      <DialogTrigger
+      <FormSheetTrigger
         render={
           <Button className="rounded-full px-4" disabled={!customerOptions.length}>
             <PlusIcon className="size-4" />
@@ -152,89 +152,103 @@ export function NewOrderDialog({
           </Button>
         }
       />
-      {/* Without this the dialog focuses its first tabbable element, which is
-          the keyboard hint beside the title. A voucher should open on its
-          first field, and it also stops focus recovery landing up there. */}
-      <DialogContent
-        initialFocus={() => document.getElementById("customer_id")}
-        className="max-h-[85svh] overflow-y-auto sm:max-w-5xl"
+      {/* On a pointer the voucher opens on its first field rather than on the
+          close button, which is both faster and stops focus recovery landing
+          up in the title bar. On touch it opens on nothing: focusing a field
+          would throw the keyboard up over the form before it has been read. */}
+      <FormSheetContent
+        desktop="dialog"
+        width="5xl"
+        initialFocus={(openType) =>
+          openType === "touch" ? true : document.getElementById("customer_id")
+        }
       >
+        <FormSheetHeader
+          title="New order"
+          aside={<ShortcutHint onOpen={help.show} />}
+        />
         <ShortcutHelp actions={actions} open={help.open} onClose={help.hide} />
 
-        <DialogHeader>
-          <DialogTitle>New order</DialogTitle>
-          <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            Build the invoice. Stock is only held when you confirm it.
-            <ShortcutHint onOpen={help.show} />
-          </DialogDescription>
-        </DialogHeader>
-
-        <CreatedNotice state={created} onDismiss={() => setDismissed(true)} />
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_11rem]">
         <form
           key={session}
           ref={formRef}
           action={action}
           onKeyDown={advance}
-          className="space-y-5"
+          className="contents"
         >
-          {state?.error ? <FormAlert state={state} /> : null}
+          <FormSheetBody className="space-y-5">
+            <FormSheetDescription>
+              Build the invoice. Stock is only held when you confirm it.
+            </FormSheetDescription>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="customer_id">Customer</Label>
-              <SelectField
-                id="customer_id"
-                name="customer_id"
-                options={customerOptions}
-                placeholder="Choose a customer"
+            <CreatedNotice state={created} onDismiss={() => setDismissed(true)} />
+
+            {state?.error ? <FormAlert state={state} /> : null}
+
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_11rem]">
+              <div className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="customer_id">Customer</Label>
+                    <SelectField
+                      id="customer_id"
+                      name="customer_id"
+                      options={customerOptions}
+                      placeholder="Choose a customer"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invoice_no">Invoice no.</Label>
+                    <Input id="invoice_no" name="invoice_no" placeholder="Auto-generated if blank" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="order_date">Order date</Label>
+                    <Input
+                      id="order_date"
+                      name="order_date"
+                      type="date"
+                      defaultValue={new Date().toISOString().slice(0, 10)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="location_id">Ship from</Label>
+                    <SelectField
+                      id="location_id"
+                      name="location_id"
+                      options={locationOptions}
+                      defaultValue=""
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <h4 className="text-sm font-medium">Lines</h4>
+                  <LineItemsEditor
+                    lines={lines}
+                    priceField="rate"
+                    priceLabel="Rate"
+                    searchRef={searchRef}
+                    onCountChange={onCountChange}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Leave a rate blank to use the catalog sell price.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="notes">Notes</Label>
+                  <Textarea id="notes" name="notes" rows={2} />
+                </div>
+              </div>
+
+              <ActionRail
+                actions={actions}
+                className="lg:sticky lg:top-0 lg:h-fit lg:border-l lg:border-border/70 lg:pl-3"
               />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="invoice_no">Invoice no.</Label>
-              <Input id="invoice_no" name="invoice_no" placeholder="Auto-generated if blank" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="order_date">Order date</Label>
-              <Input
-                id="order_date"
-                name="order_date"
-                type="date"
-                defaultValue={new Date().toISOString().slice(0, 10)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="location_id">Ship from</Label>
-              <SelectField
-                id="location_id"
-                name="location_id"
-                options={locationOptions}
-                defaultValue=""
-              />
-            </div>
-          </div>
+          </FormSheetBody>
 
-          <div className="space-y-2">
-            <h4 className="text-sm font-medium">Lines</h4>
-            <LineItemsEditor
-              lines={lines}
-              priceField="rate"
-              priceLabel="Rate"
-              searchRef={searchRef}
-              onCountChange={onCountChange}
-            />
-            <p className="text-xs text-muted-foreground">
-              Leave a rate blank to use the catalog sell price.
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="notes">Notes</Label>
-            <Textarea id="notes" name="notes" rows={2} />
-          </div>
-
-          <DialogFooter>
+          <FormSheetFooter>
             <Button
               type="submit"
               disabled={pending || lineCount === 0}
@@ -242,15 +256,9 @@ export function NewOrderDialog({
             >
               {pending ? "Saving…" : "Save order"}
             </Button>
-          </DialogFooter>
+          </FormSheetFooter>
         </form>
-
-        <ActionRail
-          actions={actions}
-          className="lg:sticky lg:top-0 lg:h-fit lg:border-l lg:border-border/70 lg:pl-3"
-        />
-        </div>
-      </DialogContent>
-    </Dialog>
+      </FormSheetContent>
+    </FormSheet>
   )
 }

@@ -6,7 +6,13 @@ import { KeyboardIcon, ScanBarcodeIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import {
+  FormSheet,
+  FormSheetBody,
+  FormSheetContent,
+  FormSheetHeader,
+  FormSheetTrigger,
+} from "@/components/shared/form-sheet"
 import { CameraScanner } from "./camera-scanner"
 
 /**
@@ -42,8 +48,8 @@ export function ScanButton({
     setOpen(false)
   }
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger
+    <FormSheet open={open} onOpenChange={setOpen}>
+      <FormSheetTrigger
         render={
           <Button
             type="button"
@@ -58,12 +64,15 @@ export function ScanButton({
           </Button>
         }
       />
-      <SheetContent side="bottom" className="mx-auto w-full rounded-t-2xl sm:max-w-lg">
-        <SheetHeader>
-          <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>{hint ?? "Hold the label inside the frame. It reads as soon as it is in focus."}</SheetDescription>
-        </SheetHeader>
-        <div className="grid gap-3 px-4 pb-4">
+      {/* A bottom sheet rather than the full screen: the camera frame and one
+          field do not need it, and leaving the list visible above keeps the
+          scan attached to where the person was. */}
+      <FormSheetContent mobile="auto" desktop="bottom" width="lg">
+        <FormSheetHeader
+          title={title}
+          subtitle={hint ?? "Hold the label inside the frame. It reads as soon as it is in focus."}
+        />
+        <FormSheetBody className="grid content-start gap-3 space-y-0">
           <CameraScanner active={open} hint={hint} onScan={(r) => accept(r.value)} />
           {/* The label may be smudged or the camera blocked: typing is always an option. */}
           <form
@@ -90,8 +99,8 @@ export function ScanButton({
               Use
             </Button>
           </form>
-        </div>
-      </SheetContent>
-    </Sheet>
+        </FormSheetBody>
+      </FormSheetContent>
+    </FormSheet>
   )
 }
