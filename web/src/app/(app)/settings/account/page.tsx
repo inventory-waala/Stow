@@ -1,33 +1,20 @@
-import Link from "next/link"
-import { redirect } from "next/navigation"
-
-import { getCurrentUser } from "@/lib/auth/session"
+import { DataBoundary } from "@/components/data/data-boundary"
+import { PageData } from "@/components/data/page-data"
+import { StowLoader } from "@/components/brand/stow-loader"
 import { PasskeyRegister } from "@/components/settings/passkey-register"
-import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/section"
-import { Button } from "@/components/ui/button"
+import { SettingsSection } from "@/components/settings/section"
+import { PasswordRow } from "@/components/settings/sections"
 
 export const metadata = { title: "Account" }
 
-export default async function AccountPage() {
-  const user = await getCurrentUser()
-  if (!user) redirect("/login")
-
+export default function AccountPage() {
   return (
     <SettingsSection title="Account" description="How you sign in.">
+      <PageData preload={[["me"]]} />
       <PasskeyRegister />
-
-      <SettingsGroup>
-        <SettingsRow label="Password" hint={`A reset link goes to ${user.email}`}>
-          <Button
-            variant="outline"
-            className="rounded-full"
-            nativeButton={false}
-            render={<Link href="/forgot-password" />}
-          >
-            Change password
-          </Button>
-        </SettingsRow>
-      </SettingsGroup>
+      <DataBoundary fallback={<StowLoader variant="inline" />}>
+        <PasswordRow />
+      </DataBoundary>
     </SettingsSection>
   )
 }

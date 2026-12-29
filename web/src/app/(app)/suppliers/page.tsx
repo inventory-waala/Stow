@@ -1,31 +1,23 @@
-import { getSuppliers } from "@/lib/purchases/data"
+import { DataBoundary } from "@/components/data/data-boundary"
+import { PageData } from "@/components/data/page-data"
 import { PageHeader } from "@/components/layout/page-header"
-import { Panel, ServiceNotice } from "@/components/inventory/primitives"
-import { NewSupplierSheet, SuppliersTable } from "@/components/purchases/suppliers-panel"
+import { NewSupplierSheet } from "@/components/purchases/suppliers-panel"
+import { SuppliersSection } from "@/components/purchases/sections"
 
 export const metadata = { title: "Suppliers" }
 
-export default async function SuppliersPage() {
-  const suppliers = await getSuppliers()
-
+export default function SuppliersPage() {
   return (
     <div className="grid gap-6 *:min-w-0">
+      <PageData preload={[["suppliers"]]} />
       <PageHeader
         title="Suppliers"
         description="Who you buy from, and their tax identity."
         action={<NewSupplierSheet />}
       />
-
-      {!suppliers.ok ? (
-        <ServiceNotice message={suppliers.error} />
-      ) : (
-        <Panel
-          title="Suppliers"
-          description={`${suppliers.data.total} supplier${suppliers.data.total === 1 ? "" : "s"}`}
-        >
-          <SuppliersTable items={suppliers.data.items} />
-        </Panel>
-      )}
+      <DataBoundary>
+        <SuppliersSection />
+      </DataBoundary>
     </div>
   )
 }
