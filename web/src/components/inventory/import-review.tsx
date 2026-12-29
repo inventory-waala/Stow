@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { CircleAlertIcon, CircleCheckIcon, DownloadIcon, HelpCircleIcon, TriangleAlertIcon } from "lucide-react"
+import { CircleAlertIcon, CircleCheckIcon, DownloadIcon, HelpCircleIcon, LayersIcon, TriangleAlertIcon } from "lucide-react"
 
 import type { ImportPlan } from "@/lib/inventory/import/plan"
 import type { PlanProblem, PlanSummary } from "@/lib/inventory/import/check"
@@ -14,6 +14,12 @@ import { ImportApply } from "./import-apply"
  * Problems come before the catalogue, because a reviewer needs to know what is
  * wrong before reading 300 products; the worklist of rows the model would not
  * guess at comes last but is never hidden.
+ *
+ * With several sheets merged into one plan, two more things have to be
+ * visible before anyone trusts it: which sheet each product came from, and
+ * which sheets did not make it in at all. A product that silently absorbed a
+ * second sheet's rows is the merge's most expensive mistake, so every one of
+ * them is listed.
  */
 
 export function ImportReview({
@@ -22,24 +28,39 @@ export function ImportReview({
   summary,
   usage,
   fileName,
-  sheetName,
+  sheets,
+  failures = [],
 }: {
   plan: ImportPlan
   problems: PlanProblem[]
   summary: PlanSummary
   usage: Usage
   fileName: string
-  sheetName: string
+  /** The sheets this plan was actually built from, in reading order. */
+  sheets: string[]
+  /** Sheets that were picked but could not be read. */
+  failures?: Array<{ sheet: string; message: string; detail?: string }>
 }) {
   const errors = problems.filter((p) => p.level === "error")
   const warnings = problems.filter((p) => p.level === "warning")
+
+  // Which sheets each product was built from. A product listed under more
+  // than one is a merge the reviewer should agree with.
+  const perSheet = new Map<string, number>(sheets.map((s) => [s, 0]))
+  const joined: Array<{ name: string; code?: string; sheets: string[] }> = []
+  for (const product of plan.products) {
+    const from = product.metadata?.source_sheets ?? sheets.slice(0, 1)
+    for (const sheet of from) perSheet.set(sheet, (perSheet.get(sheet) ?? 0) + 1)
+    if (from.length > 1) joined.push({ name: product.name, code: product.code ?? undefined, sheets: from })
+  }
 
   const download = () => {
     const blob = new Blob([JSON.stringify(plan, null, 2)], { type: "application/json" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
-    a.download = `${fileName.replace(/\.[^.]+$/, "")}-${sheetName}-plan.json`.replace(/[^\w.-]+/g, "-")
+    const label = sheets.length === 1 ? sheets[0] : `${sheets.length}-sheets`
+    a.download = `${fileName.replace(/\.[^.]+$/, "")}-${label}-plan.json`.replace(/[^\w.-]+/g, "-")
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -61,6 +82,58 @@ export function ImportReview({
         {usage.inputTokens.toLocaleString()} tokens in, {usage.outputTokens.toLocaleString()} out
         {usage.cachedTokens > 0 && `, ${usage.cachedTokens.toLocaleString()} cached`})
       </p>
+
+      {failures.length > 0 && (
+        <section className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+          <h3 className="flex items-center gap-2 text-sm font-medium text-destructive">
+            <CircleAlertIcon className="size-4 shrink-0" />
+            {failures.length} sheet{failures.length === 1 ? "" : "s"} could not be read and {failures.length === 1 ? "is" : "are"} not
+            in this draft
+          </h3>
+          <ul className="space-y-1 text-xs">
+            {failures.map((f) => (
+              <li key={f.sheet}>
+                <span className="font-medium">{f.sheet}</span>
+                <span className="text-muted-foreground"> — {f.message}</span>
+                {f.detail && <span className="text-muted-foreground opacity-80"> {f.detail}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {sheets.length > 1 && (
+        <Section title={`Merged from ${sheets.length} sheets`}>
+          <ul className="space-y-1 text-xs">
+            {[...perSheet.entries()].map(([sheet, count]) => (
+              <li key={sheet} className="flex items-baseline justify-between gap-2 rounded-lg border border-border/70 bg-card px-2.5 py-1.5">
+                <span className="truncate font-medium">{sheet}</span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {count.toLocaleString()} product{count === 1 ? "" : "s"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {joined.length > 0 && (
+            <div className="mt-2 rounded-lg border border-border/70 bg-muted/30 p-2.5">
+              <p className="flex items-center gap-1.5 text-xs font-medium">
+                <LayersIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                {joined.length} product{joined.length === 1 ? " appears" : "s appear"} on more than one sheet and{" "}
+                {joined.length === 1 ? "was" : "were"} merged into one
+              </p>
+              <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                {joined.slice(0, 20).map((p, i) => (
+                  <li key={`${p.code ?? p.name}-${i}`} className="truncate">
+                    {p.code && <span className="font-mono">{p.code} </span>}
+                    {p.name} — {p.sheets.join(" + ")}
+                  </li>
+                ))}
+                {joined.length > 20 && <li>…and {joined.length - 20} more</li>}
+              </ul>
+            </div>
+          )}
+        </Section>
+      )}
 
       {errors.length === 0 ? (
         <p className="flex items-center gap-2 rounded-lg border border-brand/30 bg-brand-soft p-3 text-sm text-brand">
@@ -93,7 +166,12 @@ export function ImportReview({
             {plan.needs_review!.map((item, i) => (
               <li key={i} className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
                 <p className="font-medium text-amber-700 dark:text-amber-400">
-                  {item.rows?.length ? `Row ${item.rows.join(", ")}: ` : ""}
+                  {/* With one sheet the row number stands alone; with several it needs the sheet to mean anything. */}
+                  {item.rows?.length
+                    ? `${item.sheet && sheets.length > 1 ? `${item.sheet}, row` : "Row"} ${item.rows.join(", ")}: `
+                    : item.sheet && sheets.length > 1
+                      ? `${item.sheet}: `
+                      : ""}
                   {item.issue}
                 </p>
                 {item.question && (

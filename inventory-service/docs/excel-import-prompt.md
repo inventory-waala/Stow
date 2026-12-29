@@ -13,6 +13,30 @@ The plan's shape is validated by `web/src/lib/inventory/import/plan.ts`, and
 the model and its prices are set in
 `web/src/lib/inventory/import/provider.ts`.
 
+**One sheet per request.** A workbook usually holds several sheets with stock
+on them — one per season, per category, per godown — and the user ticks every
+one that counts. Each picked sheet is then sent as its own request: one
+timeout budget and one failure boundary each, so a long workbook cannot run
+out of time halfway and a sheet the model chokes on does not cost the others.
+The resulting plans are merged in the browser by
+`web/src/lib/inventory/import/merge.ts`, joining on product `code` (falling
+back to product `name`), then variant `name`, then size `label`, and the
+merged whole is re-checked before review — which is what catches an SKU reused
+across two sheets. A sheet is told where it sits in the run and asked to spell
+shared identifiers consistently, because that spelling is what the merge joins
+on. The merge never guesses: the earlier sheet wins every disagreement and
+every disagreement is reported.
+
+**The tenant may add a note.** The confirm step takes a few lines of free text
+— what a column means, which rows are junk, what an abbreviation stands for —
+and it rides in the user message with every sheet of the run, quoted and
+labelled as their words. It guides how cells are read. It does not change the
+output contract, the hard rules or the data model, and the prompt says so: a
+note asking for a price on the product tree, or for a value the sheet does not
+contain, is ignored and the refusal is reported in the plan's `notes`. It is
+deliberately not part of the cached system blocks — it varies per import, and
+the rules it must not override are the cached ones.
+
 **Pricing is not inventory.** Inventory owns what we sell, how many, and
 where. Rates, MRP and tax belong to billing. The plan therefore carries no
 price on any product, variant or size. Because the source sheets *do* have
