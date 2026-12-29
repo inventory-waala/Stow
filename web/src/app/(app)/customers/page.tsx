@@ -1,31 +1,23 @@
-import { getCustomers } from "@/lib/orders/data"
+import { DataBoundary } from "@/components/data/data-boundary"
+import { PageData } from "@/components/data/page-data"
 import { PageHeader } from "@/components/layout/page-header"
-import { Panel, ServiceNotice } from "@/components/inventory/primitives"
-import { CustomersTable, NewCustomerSheet } from "@/components/orders/customers-panel"
+import { NewCustomerSheet } from "@/components/orders/customers-panel"
+import { CustomersSection } from "@/components/orders/sections"
 
 export const metadata = { title: "Customers" }
 
-export default async function CustomersPage() {
-  const customers = await getCustomers()
-
+export default function CustomersPage() {
   return (
     <div className="grid gap-6 *:min-w-0">
+      <PageData preload={[["customers"]]} />
       <PageHeader
         title="Customers"
         description="Who you sell to, and their tax identity."
         action={<NewCustomerSheet />}
       />
-
-      {!customers.ok ? (
-        <ServiceNotice message={customers.error} />
-      ) : (
-        <Panel
-          title="Customers"
-          description={`${customers.data.total} customer${customers.data.total === 1 ? "" : "s"}`}
-        >
-          <CustomersTable items={customers.data.items} />
-        </Panel>
-      )}
+      <DataBoundary>
+        <CustomersSection />
+      </DataBoundary>
     </div>
   )
 }

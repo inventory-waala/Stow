@@ -1,41 +1,23 @@
-import { redirect } from "next/navigation"
-
-import { getCurrentUser } from "@/lib/auth/session"
 import { AttentionList } from "@/components/dashboard/attention-list"
+import { DashboardGreeting } from "@/components/dashboard/greeting"
 import { MovementChart } from "@/components/dashboard/movement-chart"
 import { RecentOrders } from "@/components/dashboard/recent-orders"
 import { Stats } from "@/components/dashboard/stats"
-import { PageHeader } from "@/components/layout/page-header"
+import { DataBoundary } from "@/components/data/data-boundary"
+import { PageData } from "@/components/data/page-data"
+import { StowLoader } from "@/components/brand/stow-loader"
 
 export const metadata = { title: "Dashboard" }
 
-function greeting(hour: number) {
-  if (hour < 12) return "Good morning"
-  if (hour < 18) return "Good afternoon"
-  return "Good evening"
-}
-
 // Numbers here are placeholders until inventory/order services exist; see
-// components/dashboard/data.ts.
-export default async function DashboardPage() {
-  const user = await getCurrentUser()
-  if (!user) redirect("/login")
-
-  const now = new Date()
-  const firstName = user.name?.trim().split(/\s+/)[0]
-  const hello = greeting(now.getHours())
-  const date = now.toLocaleDateString("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  })
-
+// components/dashboard/data.ts. Only the greeting loads data.
+export default function DashboardPage() {
   return (
     <div className="grid gap-6 *:min-w-0">
-      <PageHeader
-        title={firstName ? `${hello}, ${firstName}` : hello}
-        description={`${date} · Main warehouse`}
-      />
+      <PageData preload={[["me"]]} />
+      <DataBoundary fallback={<StowLoader variant="inline" />}>
+        <DashboardGreeting />
+      </DataBoundary>
       <Stats />
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-7">
