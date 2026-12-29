@@ -5,6 +5,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useCloseOnBack } from "@/hooks/use-close-on-back"
 import { Button } from "@/components/ui/button"
 
 /**
@@ -20,7 +21,9 @@ import { Button } from "@/components/ui/button"
  * So below `sm` a form is a modal layer instead: it rises from the bottom,
  * covers the page, and is built from three rows that do not move — a title bar
  * with the way out, a scrolling body, and an action bar holding the primary
- * button where a thumb already is. From `sm` up it is the same right-hand
+ * button where a thumb already is. Covering the screen also makes it a screen
+ * as far as the phone is concerned, so it takes a history entry and Back
+ * dismisses it (see useCloseOnBack). From `sm` up it is the same right-hand
  * drawer (or centre dialog, for the wide vouchers) it has always been, so
  * desktop keeps the layout it was designed for.
  *
@@ -49,8 +52,48 @@ import { Button } from "@/components/ui/button"
  * become a row of its own and break the sticky layout.
  */
 
-function FormSheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="form-sheet" {...props} />
+/**
+ * Open state is tracked here as well as by the primitive, because on a phone
+ * the sheet takes a history entry of its own so that Back closes it rather
+ * than leaving the page (see useCloseOnBack). That needs both halves: whether
+ * the sheet is open, which callers own, and a way to close it, which the
+ * primitive owns via `actionsRef`.
+ *
+ * Closing through `actionsRef` rather than by calling `onOpenChange` directly
+ * means a Back press travels the same path as the X button: the primitive
+ * reports it, and a controlled caller updates its own state as usual.
+ */
+function FormSheet({
+  open,
+  defaultOpen,
+  onOpenChange,
+  actionsRef,
+  ...props
+}: SheetPrimitive.Root.Props) {
+  // Mirrors the primitive for uncontrolled callers; `open` wins when given.
+  const [uncontrolled, setUncontrolled] = React.useState(defaultOpen ?? false)
+  const isOpen = open ?? uncontrolled
+
+  const own = React.useRef<SheetPrimitive.Root.Actions | null>(null)
+  // A caller's own ref, if it passed one, so it keeps working — both halves
+  // want the same actions, and the primitive only fills one ref.
+  const actions = actionsRef ?? own
+
+  useCloseOnBack(isOpen, () => actions.current?.close())
+
+  return (
+    <SheetPrimitive.Root
+      data-slot="form-sheet"
+      open={open}
+      defaultOpen={defaultOpen}
+      actionsRef={actions}
+      onOpenChange={(next, details) => {
+        setUncontrolled(next)
+        onOpenChange?.(next, details)
+      }}
+      {...props}
+    />
+  )
 }
 
 function FormSheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
