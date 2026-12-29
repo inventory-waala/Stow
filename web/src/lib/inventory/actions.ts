@@ -182,7 +182,6 @@ const optionalDecimal = z.string().trim().optional().transform((v) => v || undef
 const sizeRow = z.object({
   label: optionalStr,
   sku: optionalStr,
-  barcode: optionalStr,
   cost_price: optionalDecimal,
   sell_price: optionalDecimal,
   opening_stock: optionalDecimal,
@@ -198,13 +197,15 @@ const productSchema = z.object({
   code: optionalStr,
   description: z.string().trim().max(4000).optional().transform((v) => v || undefined),
   tags: z.string().trim().optional().transform((v) => (v ? v.split(",").map((t) => t.trim()).filter(Boolean) : undefined)),
+  /** One code printed on the article, scanned or typed. It names the product. */
+  barcode: optionalStr,
   location_id: optionalStr,
 })
 
 /**
  * Reads one variant as the variant form posts it under a prefix:
  *   name, variant_type_id, vattr[key] (+ vattr_kv / vattr_json),
- *   sizes[i][label|sku|barcode|cost_price|sell_price]
+ *   sizes[i][label|sku|cost_price|sell_price]
  * The axis field is never in vattr — its values are the size labels. Sizes
  * are checked for shape only; the service applies the type's rules.
  */
@@ -221,10 +222,9 @@ function readVariant(raw: Record<string, unknown>, variantTypes: VariantType[]):
       const issue = row.error.issues[0]
       throw new Error(`${where}, ${String(issue.path[0] ?? "").replace("_", " ")}: ${issue.message}`)
     }
-    const { barcode, opening_stock, ...size } = row.data
+    const { opening_stock, ...size } = row.data
     sizes.push({
       ...size,
-      barcodes: barcode ? [{ value: barcode }] : undefined,
       ...(opening_stock && Number(opening_stock) > 0 ? { opening_stock } : {}),
     })
   }
@@ -261,7 +261,13 @@ export async function createProductAction(_prev: ActionState, formData: FormData
     if (problems.length) return { error: problems.join("\n") }
     if (!variants.length) return { error: "Add at least one variant" }
 
-    const created = await inventoryApi.createProduct(token, { ...parsed.data, attributes, variants })
+    const { barcode, ...product } = parsed.data
+    const created = await inventoryApi.createProduct(token, {
+      ...product,
+      attributes,
+      barcodes: barcode ? [{ value: barcode }] : undefined,
+      variants,
+    })
     id = created.id
   } catch (err) {
     return fail(err)
@@ -336,9 +342,8 @@ export async function deleteVariantAction(productId: string, variantId: string):
 export async function addSizeAction(productId: string, variantId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = sizeRow.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return firstIssue(parsed.error)
-  const { barcode, ...size } = parsed.data
   try {
-    await inventoryApi.addSize(await requireToken(), variantId, { ...size, barcodes: barcode ? [{ value: barcode }] : undefined })
+    await inventoryApi.addSize(await requireToken(), variantId, parsed.data)
   } catch (err) {
     return fail(err)
   }
@@ -364,13 +369,13 @@ export async function updateSizeAction(productId: string, sizeId: string, _prev:
   return { success: "Saved." }
 }
 
-/** Assigns a scanned/typed barcode to a stock line. */
-export async function addBarcodeAction(productId: string, sizeId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+/** Assigns a scanned/typed barcode to the article it is printed on. */
+export async function addBarcodeAction(productId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const value = String(formData.get("value") ?? "").trim()
   if (!value) return { error: "Scan or type the barcode first", field: "value" }
   if (value.length > 128) return { error: "Barcode is too long", field: "value" }
   try {
-    await inventoryApi.addBarcode(await requireToken(), sizeId, { value })
+    await inventoryApi.addBarcode(await requireToken(), productId, { value })
   } catch (err) {
     return fail(err)
   }

@@ -65,15 +65,18 @@ may appear on a product, variant or size. Those columns are real data and
 must not be dropped: they go into the top-level `pricing` array instead.
 
 - **Product** — the thing being catalogued ("Boys Boyleg Brief", "Samsung 980
-  Pro"). Holds no stock.
+  Pro"). Holds no stock. **Barcodes belong here**: these tenants print one
+  label per article and the same code goes on the box whatever colour or size
+  is inside, so a sheet's barcode column describes the product, not a stock
+  line.
 - **Variant** — a named version of that product ("Navy", "1001 BOYLEG",
   "Steel finish"). Holds no stock either. Carries the product's per-version
   properties (colour, supplier code, fabric...).
 - **Size** — the stockable, sellable unit: one per value of the variant's
   *axis* field. The axis is whatever splits stock for this tenant: garment
   size, bottle capacity, pack count, shade. If a variant does not split, it
-  still gets exactly ONE size, labelled `Default`. SKU, barcodes and unit of
-  measure live here.
+  still gets exactly ONE size, labelled `Default`. SKU and unit of measure
+  live here; barcodes do not.
 - **Opening stock** — a quantity of one size at one location. Attached to the
   size in the output; the importer turns each one into an `IN` stock movement
   once the size has an id.
@@ -225,6 +228,13 @@ trailing notes are common. Treat the sheet as evidence, not as a schema.
       "category_slug": "slug from context or from categories above, or null",
       "tags": ["<=50 tags, each <=64 chars"],
       "attributes": { "any_snake_case_key": "unmapped, non-monetary product data" },
+      "barcodes": [
+        {
+          "value": "string, <=128 chars, globally unique",
+          "type": "CODE128 | CODE39 | CODE93 | EAN13 | EAN8 | UPC_A | UPC_E | QR_CODE | DATA_MATRIX | PDF417 | AZTEC | CODABAR | ITF | CUSTOM",
+          "is_primary": true
+        }
+      ],
       "metadata": { "source_rows": [12, 13, 14] },
       "variants": [
         {
@@ -240,13 +250,6 @@ trailing notes are common. Treat the sheet as evidence, not as a schema.
               "unit": "unit of measure, <=32 chars, default pcs",
               "sort": 0,
               "attributes": { "pack_size": "12" },
-              "barcodes": [
-                {
-                  "value": "string, <=128 chars, globally unique",
-                  "type": "CODE128 | CODE39 | CODE93 | EAN13 | EAN8 | UPC_A | UPC_E | QR_CODE | DATA_MATRIX | PDF417 | AZTEC | CODABAR | ITF | CUSTOM",
-                  "is_primary": true
-                }
-              ],
               "opening_stock": [
                 {
                   "location_code": "code from context",
@@ -298,9 +301,13 @@ trailing notes are common. Treat the sheet as evidence, not as a schema.
   listed axis values.
 - `metadata` is reserved for import bookkeeping. Put only `source_rows` there.
   Tenant data goes in `attributes`.
-- `barcodes`: at most 20 per size, at most one `is_primary: true`. Infer
-  `type` from the value's shape — 13 digits `EAN13`, 12 digits `UPC_A`,
-  8 digits `EAN8`, otherwise `CODE128`.
+- `barcodes`: on the **product**, never on a size. At most 20 per product, at
+  most one `is_primary: true`. Infer `type` from the value's shape — 13 digits
+  `EAN13`, 12 digits `UPC_A`, 8 digits `EAN8`, otherwise `CODE128`. When a
+  sheet gives a barcode per size row, those codes all belong to the one
+  product: list each of them once under the product, and if that would be more
+  than 20, keep the first 20 and put the rest in `needs_review`. Never repeat
+  one value on two products.
 - At most 200 variants per product and 200 sizes per variant. If the sheet
   exceeds that, split the overflow into `needs_review` rather than truncating
   silently.
@@ -324,7 +331,8 @@ Check each of these against your own output:
 
 1. Does any object inside `products` contain a price, rate, MRP, cost,
    margin, discount, currency or tax key? If so, move it to `pricing`.
-2. Is each `code` unique? Each `sku` unique? Each barcode `value` unique?
+2. Is each `code` unique? Each `sku` unique? Each barcode `value` unique, and
+   on a product rather than a size?
 3. Does every product have at least one variant, and every variant at least
    one size?
 4. Are all quantities and amounts strings matching the decimal pattern, with
@@ -366,6 +374,7 @@ becomes
       "code": "1001",
       "status": "ACTIVE",
       "attributes": { "hsn_code": "6107" },
+      "barcodes": [{ "value": "8901234567894", "type": "EAN13", "is_primary": true }],
       "metadata": { "source_rows": [2] },
       "variants": [
         {
@@ -379,7 +388,6 @@ becomes
             },
             {
               "label": "M",
-              "barcodes": [{ "value": "8901234567894", "type": "EAN13", "is_primary": true }],
               "opening_stock": [{ "location_code": "MAIN", "quantity": "12" }]
             },
             {
@@ -422,14 +430,14 @@ becomes
     "STYLE -> products[].code; DESC -> products[].name; COLOUR -> variant name and attributes.colour",
     "HSN -> products[].attributes.hsn_code (classification code, not a tax rate)",
     "RATE, MRP -> pricing[].amounts; the row's single rate repeated per size",
-    "One barcode given for the row; attached to the size it was written against (M)"
+    "One barcode given for the row; it is the article's, so it goes on the product"
   ]
 }
 ```
 
-Two things the model is *not* allowed to do here: invent barcodes for S and L
-or copy M's onto them (barcode values are unique per tenant), and put `149`
-anywhere inside `products`.
+Two things the model is *not* allowed to do here: put the barcode on the M
+size — or on all three, since one value cannot be repeated — when it is the
+article's own code, and put `149` anywhere inside `products`.
 
 ---
 
@@ -454,13 +462,14 @@ of the imports module (`src/modules/imports`), both with the same body:
 | `proposed_variant_types[]` | **not** applied — shown for approval |
 | `products[]` | matched by `code`: an existing code is **updated**, a new one created. A product with no code is always created, unless this same `import_id` created it before (a retry). `category_slug` and `variant_type_key` resolve to ids |
 | `variants[]` | matched by name inside a matched product; new ones are added. A variant's type is never changed by an import. `supplier_name` is kept in the variant's `metadata` until vendor-service can resolve it |
-| `sizes[]` | matched by label inside a matched variant; new ones are added. A SKU or barcode that belongs to another size is an error |
+| `products[].barcodes[]` | added to the product; a value already on it is left alone, and one that belongs to another product is an error. Only one code is `is_primary` |
+| `sizes[]` | matched by label inside a matched variant; new ones are added. A SKU that belongs to another size is an error |
 | `sizes[].opening_stock[]` | a new size gets an `IN`; an existing size has its stock **set** to the figure (an `ADJUST` to the count), so importing the same sheet twice changes nothing. `reference_type: "excel-import"` |
 | `pricing[]` | **not** sent to inventory. Kept with the plan for billing |
 | `needs_review[]` | shown in the review as a worklist |
 
 Nothing the sheet leaves out is deleted or archived. Attributes merge key by
-key, tags are added to, barcodes are added. A monetary key anywhere in the
+key, tags are added to, barcodes are added to the product. A monetary key anywhere in the
 product tree rejects that product rather than reaching `attributes`.
 
 ---

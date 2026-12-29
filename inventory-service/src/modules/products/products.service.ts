@@ -16,6 +16,7 @@ import { ProductSchemaService } from './product-schema.service';
 import { StockService } from '../stock/stock.service';
 import { AuthUser } from '../../auth/auth-user';
 import {
+  CreateBarcodeDto,
   CreateProductDto,
   ListProductsDto,
   UpdateProductDto,
@@ -31,6 +32,9 @@ export const MAX_SIZES_PER_PRODUCT = 1000;
 
 const listInclude = {
   category: { select: { id: true, slug: true, name: true } },
+  // Printed on the article, so they hang off the product rather than off
+  // each size. `is_primary` first: that is the code on the label.
+  barcodes: { select: { value: true, is_primary: true }, orderBy: { is_primary: 'desc' } },
   variants: {
     where: { deleted_at: null },
     select: {
@@ -46,7 +50,6 @@ const listInclude = {
           unit: true,
           sell_price: true,
           currency: true,
-          barcodes: { select: { value: true, is_primary: true }, orderBy: { is_primary: 'desc' } },
         },
       },
     },
@@ -63,7 +66,6 @@ export const variantTypeSelect = {
 } satisfies Prisma.VariantTypeSelect;
 
 export const sizeInclude = {
-  barcodes: { orderBy: { is_primary: 'desc' } },
   stock: {
     include: { location: { select: { id: true, code: true, name: true } } },
   },
@@ -71,6 +73,7 @@ export const sizeInclude = {
 
 const detailInclude = {
   category: { select: { id: true, slug: true, name: true } },
+  barcodes: { orderBy: { is_primary: 'desc' } },
   variants: {
     where: { deleted_at: null },
     orderBy: [{ sort: 'asc' }, { created_at: 'asc' }, { id: 'asc' }],
@@ -122,6 +125,8 @@ export class ProductsService {
             OR: [
               { name: { contains: q.q, mode: 'insensitive' } },
               { code: { contains: q.q, mode: 'insensitive' } },
+              // A scanned code names the product itself.
+              { barcodes: { some: { value: q.q } } },
               {
                 variants: {
                   some: {
@@ -130,13 +135,7 @@ export class ProductsService {
                       { name: { contains: q.q, mode: 'insensitive' } },
                       {
                         sizes: {
-                          some: {
-                            deleted_at: null,
-                            OR: [
-                              { sku: { contains: q.q, mode: 'insensitive' } },
-                              { barcodes: { some: { value: q.q } } },
-                            ],
-                          },
+                          some: { deleted_at: null, sku: { contains: q.q, mode: 'insensitive' } },
                         },
                       },
                     ],
@@ -287,12 +286,10 @@ export class ProductsService {
 
           const sizes = await tx.size.createManyAndReturn({
             data: planned.flatMap((v) =>
-              v.sizes.map((s, i) => {
-                // Barcodes go in their own createMany below.
-                const row = sizeCreateInput(tenantId, s, i);
-                delete row.barcodes;
-                return { ...row, variant_id: variantId.get(v.dto.name)! };
-              }),
+              v.sizes.map((s, i) => ({
+                ...sizeCreateInput(tenantId, s, i),
+                variant_id: variantId.get(v.dto.name)!,
+              })),
             ),
             select: { id: true, variant_id: true, label: true },
           });
@@ -300,18 +297,14 @@ export class ProductsService {
           const idOf = (v: PlannedVariant, s: CreateSizeDto) =>
             sizeId.get(`${variantId.get(v.dto.name)}\u0000${s.label}`)!;
 
-          const barcodes = planned.flatMap((v) =>
-            v.sizes.flatMap((s) =>
-              (s.barcodes ?? []).map((b, i) => ({
-                tenant_id: tenantId,
-                size_id: idOf(v, s),
-                value: b.value,
-                type: b.type,
-                is_primary: b.is_primary ?? i === 0,
-                metadata: (b.metadata ?? {}) as Prisma.InputJsonValue,
-              })),
-            ),
-          );
+          const barcodes = (dto.barcodes ?? []).map((b, i) => ({
+            tenant_id: tenantId,
+            product_id: product.id,
+            value: b.value,
+            type: b.type,
+            is_primary: b.is_primary ?? i === 0,
+            metadata: (b.metadata ?? {}) as Prisma.InputJsonValue,
+          }));
           if (barcodes.length) await tx.barcode.createMany({ data: barcodes });
 
           if (locationId) {
@@ -439,6 +432,64 @@ export class ProductsService {
     return { id };
   }
 
+  // ── Barcodes ─────────────────────────────────────────────────────────────
+
+  /**
+   * Scan path: resolve a scanned value to the article it is printed on. The
+   * whole product comes back, variants and sizes included, because a code
+   * names the article and the operator still has to say which size was in
+   * their hand.
+   */
+  async lookupByBarcode(tenantId: string, value: string) {
+    const barcode = await this.prisma.barcode.findFirst({
+      where: { tenant_id: tenantId, value, product: { deleted_at: null } },
+      select: { product_id: true },
+    });
+    if (!barcode) throw new NotFoundException('No product has this barcode');
+    return this.get(tenantId, barcode.product_id);
+  }
+
+  async addBarcode(tenantId: string, productId: string, dto: CreateBarcodeDto) {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, tenant_id: tenantId, deleted_at: null },
+      select: { id: true },
+    });
+    if (!product) throw new NotFoundException('Product not found');
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // Only one code is the one on the label.
+        if (dto.is_primary) {
+          await tx.barcode.updateMany({
+            where: { product_id: productId, is_primary: true },
+            data: { is_primary: false },
+          });
+        }
+        const count = await tx.barcode.count({ where: { product_id: productId } });
+        return tx.barcode.create({
+          data: {
+            tenant_id: tenantId,
+            product_id: productId,
+            value: dto.value,
+            type: dto.type,
+            is_primary: dto.is_primary ?? count === 0,
+            metadata: (dto.metadata ?? {}) as Prisma.InputJsonValue,
+          },
+        });
+      });
+    } catch (e) {
+      rethrowPrisma(e, 'Barcode');
+    }
+  }
+
+  async removeBarcode(tenantId: string, barcodeId: string) {
+    const b = await this.prisma.barcode.findFirst({
+      where: { id: barcodeId, tenant_id: tenantId },
+    });
+    if (!b) throw new NotFoundException('Barcode not found');
+    await this.prisma.barcode.delete({ where: { id: barcodeId } });
+    return { id: barcodeId };
+  }
+
   private async assertCategory(tenantId: string, categoryId: string) {
     const c = await this.prisma.category.findFirst({
       where: { id: categoryId, tenant_id: tenantId },
@@ -465,17 +516,6 @@ export function sizeCreateInput(
     sort: s.sort ?? sort,
     attributes: (s.attributes ?? {}) as Prisma.InputJsonValue,
     metadata: (s.metadata ?? {}) as Prisma.InputJsonValue,
-    barcodes: s.barcodes?.length
-      ? {
-          create: s.barcodes.map((b, i) => ({
-            tenant_id: tenantId,
-            value: b.value,
-            type: b.type,
-            is_primary: b.is_primary ?? i === 0,
-            metadata: (b.metadata ?? {}) as Prisma.InputJsonValue,
-          })),
-        }
-      : undefined,
   };
 }
 

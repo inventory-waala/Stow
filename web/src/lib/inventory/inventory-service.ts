@@ -10,7 +10,7 @@ import type {
   Page,
   Product,
   ProductListItem,
-  ScannedSize,
+  ScannedProduct,
   Size,
   SizeRef,
   StockLevel,
@@ -91,7 +91,6 @@ export interface NewSize {
   sku?: string
   cost_price?: string
   sell_price?: string
-  barcodes?: Array<{ value: string }>
   /** New products only: quantity on hand, posted as stock in the same request. */
   opening_stock?: string
 }
@@ -139,6 +138,8 @@ export const inventoryApi = {
       description?: string
       tags?: string[]
       attributes?: Json
+      /** The codes printed on this article; they belong to the product. */
+      barcodes?: Array<{ value: string }>
       /** Where opening stock goes; the default location when left out. */
       location_id?: string
       variants: NewVariant[]
@@ -168,12 +169,13 @@ export const inventoryApi = {
     request<Size>(token, `/sizes/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   deleteSize: (token: string, id: string) =>
     request<{ id: string }>(token, `/sizes/${id}`, { method: "DELETE" }),
-  addBarcode: (token: string, sizeId: string, body: { value: string; is_primary?: boolean }) =>
-    request<Barcode>(token, `/sizes/${sizeId}/barcodes`, { method: "POST", body: JSON.stringify(body) }),
+  addBarcode: (token: string, productId: string, body: { value: string; is_primary?: boolean }) =>
+    request<Barcode>(token, `/products/${productId}/barcodes`, { method: "POST", body: JSON.stringify(body) }),
   deleteBarcode: (token: string, id: string) =>
     request<{ id: string }>(token, `/barcodes/${id}`, { method: "DELETE" }),
+  /** Scan path: a code names the article, so the whole product comes back. */
   lookupBarcode: (token: string, barcode: string) =>
-    request<ScannedSize>(token, `/sizes/lookup${qs({ barcode })}`),
+    request<ScannedProduct>(token, `/products/lookup${qs({ barcode })}`),
 
   // ── Stock ────────────────────────────────────────────────────────────
   stock: (token: string, params: { size?: string; variant?: string; product?: string; location?: string; below_reorder?: boolean; limit?: number } = {}) =>

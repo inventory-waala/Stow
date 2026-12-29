@@ -1,6 +1,6 @@
 import "server-only"
 
-import type { PlanContext } from "./plan"
+import type { PlanContext } from "./check"
 
 /**
  * The prompt that turns one spreadsheet into an import plan. Documented, with
@@ -31,9 +31,9 @@ You are not building the catalogue the tenant *should* have. You are moving the 
 
 Inventory answers three questions: what do we sell, how many do we have, and where is it. It does **not** answer what anything costs — pricing lives in a separate billing system. So no price, rate, MRP, margin, discount or tax rate may appear on a product, variant or size. Those columns are real data and must not be dropped: they go into the top-level \`pricing\` array instead.
 
-- **Product** — the thing being catalogued ("Boys Boyleg Brief", "Samsung 980 Pro"). Holds no stock.
+- **Product** — the thing being catalogued ("Boys Boyleg Brief", "Samsung 980 Pro"). Holds no stock. **Barcodes belong here**: these tenants print one label per article and the same code goes on the box whatever colour or size is inside, so a sheet's barcode column describes the product, not a stock line.
 - **Variant** — a named version of that product ("Navy", "1001 BOYLEG", "Steel finish"). Holds no stock either. Carries the product's per-version properties (colour, supplier code, fabric...).
-- **Size** — the stockable, sellable unit: one per value of the variant's *axis* field. The axis is whatever splits stock for this tenant: garment size, bottle capacity, pack count, shade. If a variant does not split, it still gets exactly ONE size, labelled \`Default\`. SKU, barcodes and unit of measure live here.
+- **Size** — the stockable, sellable unit: one per value of the variant's *axis* field. The axis is whatever splits stock for this tenant: garment size, bottle capacity, pack count, shade. If a variant does not split, it still gets exactly ONE size, labelled \`Default\`. SKU and unit of measure live here; barcodes do not.
 - **Opening stock** — a quantity of one size at one location. Attached to the size in the output; the importer turns each one into an \`IN\` stock movement once the size has an id.
 
 A product with no meaningful variation is therefore: one variant named \`Default\`, one size labelled \`Default\`, with the quantity on that size. Never flatten a product away because it looks simple.
@@ -103,6 +103,9 @@ The sheet arrives as tab-separated lines. The first line names the spreadsheet's
       "category_slug": "slug from context or from categories above, or null",
       "tags": ["<=50 tags, each <=64 chars"],
       "attributes": { "any_snake_case_key": "unmapped, non-monetary product data" },
+      "barcodes": [
+        { "value": "string, <=128 chars, globally unique", "type": "CODE128 | CODE39 | CODE93 | EAN13 | EAN8 | UPC_A | UPC_E | QR_CODE | DATA_MATRIX | PDF417 | AZTEC | CODABAR | ITF | CUSTOM", "is_primary": true }
+      ],
       "metadata": { "source_rows": [12, 13, 14] },
       "variants": [
         {
@@ -118,9 +121,6 @@ The sheet arrives as tab-separated lines. The first line names the spreadsheet's
               "unit": "unit of measure, <=32 chars, default pcs",
               "sort": 0,
               "attributes": { "pack_size": "12" },
-              "barcodes": [
-                { "value": "string, <=128 chars, globally unique", "type": "CODE128 | CODE39 | CODE93 | EAN13 | EAN8 | UPC_A | UPC_E | QR_CODE | DATA_MATRIX | PDF417 | AZTEC | CODABAR | ITF | CUSTOM", "is_primary": true }
-              ],
               "opening_stock": [
                 { "location_code": "code from context", "quantity": "non-negative decimal string", "reorder_at": "non-negative decimal string, optional" }
               ]
@@ -153,7 +153,7 @@ The sheet arrives as tab-separated lines. The first line names the spreadsheet's
 - A variant whose type has no axis must have exactly one size labelled \`Default\`.
 - A variant whose type has a choice axis must only use labels from that type's listed axis values.
 - \`metadata\` is reserved for import bookkeeping. Put only \`source_rows\` there. Tenant data goes in \`attributes\`.
-- \`barcodes\`: at most 20 per size, at most one \`is_primary: true\`. Infer \`type\` from the value's shape — 13 digits \`EAN13\`, 12 digits \`UPC_A\`, 8 digits \`EAN8\`, otherwise \`CODE128\`.
+- \`barcodes\`: on the **product**, never on a size. At most 20 per product, at most one \`is_primary: true\`. Infer \`type\` from the value's shape — 13 digits \`EAN13\`, 12 digits \`UPC_A\`, 8 digits \`EAN8\`, otherwise \`CODE128\`. When a sheet gives a barcode per size row, those codes all belong to the one product: list each of them once under the product, and if that would be more than 20, keep the first 20 and put the rest in \`needs_review\`. Never repeat one value on two products.
 - At most 200 variants per product and 200 sizes per variant. If the sheet exceeds that, split the overflow into \`needs_review\` rather than truncating silently.
 - Omit every optional field you have no value for. Never emit \`null\` where the contract does not list it, and never emit an empty string.
 - \`opening_stock\` with no quantity in the sheet: omit the array entirely. Do not write zeros.
@@ -164,7 +164,7 @@ The sheet arrives as tab-separated lines. The first line names the spreadsheet's
 Check each of these against your own output:
 
 1. Does any object inside \`products\` contain a price, rate, MRP, cost, margin, discount, currency or tax key? If so, move it to \`pricing\`.
-2. Is each \`code\` unique? Each \`sku\` unique? Each barcode \`value\` unique?
+2. Is each \`code\` unique? Each \`sku\` unique? Each barcode \`value\` unique, and on a product rather than a size?
 3. Does every product have at least one variant, and every variant at least one size?
 4. Are all quantities and amounts strings matching the decimal pattern, with no symbols or commas?
 5. Does every \`category_slug\`, \`variant_type_key\` and \`location_code\` exist in the context or in this document's own \`categories\`?

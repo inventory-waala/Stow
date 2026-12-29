@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsOptional,
   IsString,
@@ -12,8 +13,32 @@ import {
 } from 'class-validator';
 import { IsJsonObject } from '../../../common/json.decorator';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
-import { ProductStatus } from '../../../../generated/prisma/client';
+import { BarcodeType, ProductStatus } from '../../../../generated/prisma/client';
 import { CreateVariantDto } from '../../variants/dto/variant.dto';
+
+/**
+ * One code printed on an article. Barcodes belong to the product: the same
+ * label goes on every size of it, so a scan names the article and the size is
+ * chosen afterwards.
+ */
+export class CreateBarcodeDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  value: string;
+
+  @IsOptional()
+  @IsEnum(BarcodeType)
+  type?: BarcodeType;
+
+  @IsOptional()
+  @IsBoolean()
+  is_primary?: boolean;
+
+  @IsOptional()
+  @IsJsonObject()
+  metadata?: Record<string, unknown>;
+}
 
 export class CreateProductDto {
   @IsString()
@@ -54,6 +79,18 @@ export class CreateProductDto {
   @IsOptional()
   @IsJsonObject()
   metadata?: Record<string, unknown>;
+
+  /**
+   * The codes printed on this article. They identify the product, not one of
+   * its sizes: a scan tells you which product was handled and the operator
+   * picks the variant and size.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CreateBarcodeDto)
+  barcodes?: CreateBarcodeDto[];
 
   /** Where any sizes' `opening_stock` lands; defaults to the tenant's default location. */
   @IsOptional()

@@ -11,6 +11,7 @@ import {
 import { PageHeader } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import { MovementsTable } from "@/components/inventory/movements-table"
+import { ProductBarcodes } from "@/components/inventory/product-barcodes"
 import { ProductEditForm } from "@/components/inventory/product-edit-form"
 import { StatusPill } from "@/components/inventory/products-table"
 import { Panel, ServiceNotice, fmtQty } from "@/components/inventory/primitives"
@@ -72,9 +73,17 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
             <MovementsTable items={movements.data.items} showProduct={false} />
           )}
         </Panel>
-        <Panel title="Details" description="Name, code, tags and any properties you want to record.">
-          <ProductEditForm product={p} />
-        </Panel>
+        <div className="space-y-6">
+          <Panel
+            title="Barcodes"
+            description="The codes printed on this article. Scanning one lands here, then you pick the size."
+          >
+            <ProductBarcodes productId={p.id} barcodes={p.barcodes} />
+          </Panel>
+          <Panel title="Details" description="Name, code, tags and any properties you want to record.">
+            <ProductEditForm product={p} />
+          </Panel>
+        </div>
       </div>
     </>
   )

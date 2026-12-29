@@ -33,7 +33,7 @@ import type {
  * - Inside a matched product, a variant matches by name, and inside a matched
  *   variant a size matches by its label.
  * - Nothing that the sheet leaves out is deleted or archived. Attributes are
- *   merged key by key, tags are added to, barcodes are added.
+ *   merged key by key, tags are added to, barcodes are added to the product.
  * - Stock on a new size is posted as an IN; stock on an existing size is set
  *   to the sheet's figure, so importing the same sheet twice changes nothing.
  */
@@ -55,7 +55,6 @@ export interface ExistingSize {
   sku: string | null;
   unit: string;
   attributes: Record<string, unknown>;
-  barcodes: Array<{ value: string; is_primary: boolean }>;
 }
 
 export interface ExistingVariant {
@@ -74,6 +73,8 @@ export interface ExistingProduct {
   tags: string[];
   attributes: Record<string, unknown>;
   metadata: Record<string, unknown>;
+  /** Codes already printed on this article. */
+  barcodes: Array<{ value: string; is_primary: boolean }>;
   variants: ExistingVariant[];
 }
 
@@ -89,8 +90,9 @@ export interface CatalogSnapshot {
   productsByImportIndex: Map<number, ExistingProduct>;
   /** Names of live products that have no code, to warn about likely duplicates. */
   uncodedNames: Set<string>;
-  /** Every live SKU and barcode in the tenant, mapped to the size that holds it. */
+  /** Every live SKU in the tenant, mapped to the size that holds it. */
   skuOwner: Map<string, string>;
+  /** Every live barcode, mapped to the product it is printed on. */
   barcodeOwner: Map<string, string>;
 }
 
@@ -130,7 +132,6 @@ export interface SizeWrite {
   sku: string | null | undefined;
   unit: string | null | undefined;
   attributes: Record<string, unknown> | undefined;
-  barcodes: BarcodeWrite[];
   stock: StockWrite[];
 }
 
@@ -157,6 +158,8 @@ export interface ProductWrite {
   tags: string[] | undefined;
   attributes: Record<string, unknown> | undefined;
   metadata: Record<string, unknown>;
+  /** Codes to print on this article; they belong to it, not to its sizes. */
+  barcodes: BarcodeWrite[];
   variants: VariantWrite[];
 }
 
@@ -258,6 +261,7 @@ class ProductContext {
       product_id: write.product_id,
       errors: this.errors,
       warnings: this.warnings,
+      barcodes_added: write.barcodes.map((b) => b.value),
       variants: write.variants.map((v): VariantPreview => ({
         name: v.name,
         action: v.action,
@@ -270,7 +274,6 @@ class ProductContext {
           sku: s.sku ?? null,
           action: s.action,
           size_id: s.size_id,
-          barcodes_added: s.barcodes.map((b) => b.value),
           stock: s.stock.map((l) => ({
             location_code: l.location_code,
             action: l.action,
@@ -319,6 +322,8 @@ function planProduct(
       'A product with this name already exists. Without a code it is added as a separate product',
     );
   }
+
+  const barcodes = planBarcodes(ctx, where, p, existing ?? null, snap, seen);
 
   const importMeta = {
     id: importId,
@@ -373,6 +378,7 @@ function planProduct(
       tags: p.tags ?? [],
       attributes: p.attributes ?? {},
       metadata: { import: importMeta },
+      barcodes,
       variants,
     };
   }
@@ -391,6 +397,7 @@ function planProduct(
       ? { ...existing.attributes, ...p.attributes }
       : undefined,
     metadata: { ...existing.metadata, import: importMeta },
+    barcodes,
     variants,
   };
 }
@@ -514,7 +521,6 @@ function planSizes(
       }
     }
 
-    const barcodes = planBarcodes(ctx, sWhere, size, match, snap, seen);
     const stock = planStock(ctx, sWhere, size, match ? 'set' : 'in', snap);
 
     if (match) {
@@ -528,7 +534,6 @@ function planSizes(
         attributes: size.attributes
           ? { ...match.attributes, ...size.attributes }
           : undefined,
-        barcodes,
         stock,
       });
     } else {
@@ -540,7 +545,6 @@ function planSizes(
         sku: size.sku ?? null,
         unit: size.unit ?? null,
         attributes: size.attributes ?? {},
-        barcodes,
         stock,
       });
     }
@@ -597,15 +601,20 @@ function labelSizes(
   });
 }
 
+/**
+ * The codes printed on one article. A barcode names the product, so it is
+ * planned once per product rather than once per size, and a value already
+ * printed on a different article is an error — the scan would be ambiguous.
+ */
 function planBarcodes(
   ctx: ProductContext,
   where: string,
-  size: ImportSizeDto,
-  match: ExistingSize | null,
+  p: ImportProductDto,
+  match: ExistingProduct | null,
   snap: CatalogSnapshot,
   seen: Seen,
 ): BarcodeWrite[] {
-  const given = size.barcodes ?? [];
+  const given = p.barcodes ?? [];
   if (given.filter((b) => b.is_primary).length > 1) {
     ctx.error(where, 'More than one barcode is marked primary');
   }
@@ -615,10 +624,13 @@ function planBarcodes(
     firstUse(ctx, seen.barcodes, b.value, where, 'Barcode');
     const owner = snap.barcodeOwner.get(b.value);
     if (owner && owner !== match?.id) {
-      ctx.error(where, `Barcode "${b.value}" already belongs to another size`);
+      ctx.error(
+        where,
+        `Barcode "${b.value}" already belongs to another product`,
+      );
       continue;
     }
-    if (owner) continue; // already on this size
+    if (owner) continue; // already on this product
     out.push({
       value: b.value,
       type: b.type,
@@ -626,8 +638,8 @@ function planBarcodes(
       metadata: b.metadata,
     });
   }
-  // One primary per size: the one the sheet marks, else the first new one,
-  // and never a second primary next to the one an existing size already has.
+  // One primary per product: the one the sheet marks, else the first new one,
+  // and never a second primary next to the one the article already carries.
   if (out.length && !hasPrimary) {
     const marked = given.find(
       (b) => b.is_primary && out.some((o) => o.value === b.value),
@@ -639,7 +651,7 @@ function planBarcodes(
   ) {
     ctx.warn(
       where,
-      'This size already has a primary barcode; the new one is added as a secondary barcode',
+      'This product already has a primary barcode; the new one is added as a secondary barcode',
     );
   }
   return out;
@@ -772,11 +784,11 @@ function summarize(
       continue;
     }
     summary.products[p.action] += 1;
+    summary.barcodes_added += p.barcodes_added.length;
     for (const v of p.variants) {
       summary.variants[v.action] += 1;
       for (const s of v.sizes) {
         summary.sizes[s.action] += 1;
-        summary.barcodes_added += s.barcodes_added.length;
         for (const l of s.stock) summary.stock_lines[l.action] += 1;
       }
     }

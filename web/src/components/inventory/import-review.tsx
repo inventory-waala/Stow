@@ -3,7 +3,8 @@
 import { useState } from "react"
 import { CircleAlertIcon, CircleCheckIcon, DownloadIcon, HelpCircleIcon, TriangleAlertIcon } from "lucide-react"
 
-import type { ImportPlan, PlanProblem, PlanSummary } from "@/lib/inventory/import/plan"
+import type { ImportPlan } from "@/lib/inventory/import/plan"
+import type { PlanProblem, PlanSummary } from "@/lib/inventory/import/check"
 import type { Usage } from "@/lib/inventory/import/provider"
 import { Button } from "@/components/ui/button"
 import { ImportApply } from "./import-apply"

@@ -2,7 +2,6 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
-  IsBoolean,
   IsEnum,
   IsInt,
   IsNumberString,
@@ -14,30 +13,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { IsJsonObject } from '../../../common/json.decorator';
-import { BarcodeType, ProductStatus } from '../../../../generated/prisma/client';
+import { ProductStatus } from '../../../../generated/prisma/client';
 
 /** Decimal columns travel as strings so no precision is lost in JSON. */
 const DECIMAL = /^-?\d{1,14}(\.\d{1,4})?$/;
 const POSITIVE_DECIMAL = /^\d{1,14}(\.\d{1,4})?$/;
-
-export class CreateBarcodeDto {
-  @IsString()
-  @MinLength(1)
-  @MaxLength(128)
-  value: string;
-
-  @IsOptional()
-  @IsEnum(BarcodeType)
-  type?: BarcodeType;
-
-  @IsOptional()
-  @IsBoolean()
-  is_primary?: boolean;
-
-  @IsOptional()
-  @IsJsonObject()
-  metadata?: Record<string, unknown>;
-}
 
 /** One stock unit of a variant. Prices are per size and may be filled in later. */
 export class CreateSizeDto {
@@ -83,13 +63,6 @@ export class CreateSizeDto {
   @IsOptional()
   @IsJsonObject()
   metadata?: Record<string, unknown>;
-
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(20)
-  @ValidateNested({ each: true })
-  @Type(() => CreateBarcodeDto)
-  barcodes?: CreateBarcodeDto[];
 
   /**
    * Product create only: quantity on hand to post as an IN movement in the

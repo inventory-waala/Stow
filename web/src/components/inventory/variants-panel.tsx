@@ -1,13 +1,11 @@
 "use client"
 
 import { useActionState, useState } from "react"
-import { PlusIcon, ScanBarcodeIcon, Trash2Icon, XIcon } from "lucide-react"
+import { PlusIcon, Trash2Icon } from "lucide-react"
 
 import {
-  addBarcodeAction,
   addSizeAction,
   createVariantAction,
-  deleteBarcodeAction,
   deleteSizeAction,
   deleteVariantAction,
 } from "@/lib/inventory/actions"
@@ -25,7 +23,6 @@ import {
 import { Card, CardList, CardTop, MetaLine, Stat, StatGrid } from "@/components/shared/mobile"
 import { MoveStockSheet } from "./move-stock-sheet"
 import { EmptyRow, FormAlert, OptionsText, fmtMoney, fmtQty } from "./primitives"
-import { BarcodeInput } from "./scanner/barcode-input"
 import { SelectField } from "./select-field"
 import { VariantForm } from "./variant-form"
 
@@ -78,7 +75,7 @@ function AddSizeForm({ productId, variant }: { productId: string; variant: Varia
   return (
     <form action={action} className="grid gap-2 border-t border-border/70 bg-secondary/20 px-5 py-3">
       <FormAlert state={state} />
-      <div className="grid gap-2 sm:grid-cols-[minmax(8rem,1fr)_1fr_1fr_1fr_1fr_auto]">
+      <div className="grid gap-2 sm:grid-cols-[minmax(8rem,1fr)_1fr_1fr_1fr_auto]">
         {strict ? (
           <SelectField name="label" options={remaining.map((v) => ({ value: v, label: v }))} placeholder={`Add ${what}`} disabled={pending} aria-label={type!.axis_label!} />
         ) : (
@@ -87,7 +84,6 @@ function AddSizeForm({ productId, variant }: { productId: string; variant: Varia
         <Input name="cost_price" placeholder="Cost price" inputMode="decimal" disabled={pending} aria-label="Cost price" className="h-8" />
         <Input name="sell_price" placeholder="Sell price" inputMode="decimal" disabled={pending} aria-label="Sell price" className="h-8" />
         <Input name="sku" placeholder="SKU" maxLength={128} disabled={pending} aria-label="SKU" className="h-8" />
-        <BarcodeInput name="barcode" placeholder="Barcode (scan)" disabled={pending} aria-label="Barcode" inputClassName="h-8" />
         <Button type="submit" variant="outline" size="sm" disabled={pending} className="rounded-full">
           <PlusIcon className="size-4" />
           {pending ? "Adding..." : "Add"}
@@ -97,60 +93,7 @@ function AddSizeForm({ productId, variant }: { productId: string; variant: Varia
   )
 }
 
-/**
- * The barcode of one stock line: shows it with a remove cross, or a small
- * "Assign" that reveals an input a scanner can type into (Enter submits).
- */
-function BarcodeCell({ productId, size }: { productId: string; size: Size }) {
-  const [open, setOpen] = useState(false)
-  const [state, add, adding] = useActionState(addBarcodeAction.bind(null, productId, size.id), undefined)
-  const primary = size.barcodes.find((b) => b.is_primary) ?? size.barcodes[0]
-  const [, remove, removing] = useActionState(async () => (primary ? deleteBarcodeAction(productId, primary.id) : undefined), undefined)
-
-  if (primary) {
-    return (
-      <form action={remove} className="inline-flex items-center gap-1 font-mono text-xs">
-        <span>{primary.value}</span>
-        {size.barcodes.length > 1 ? <span className="text-muted-foreground">+{size.barcodes.length - 1}</span> : null}
-        <button
-          type="submit"
-          disabled={removing}
-          aria-label={`Remove barcode ${primary.value}`}
-          title="Remove barcode"
-          className="rounded text-muted-foreground hover:text-destructive"
-          onClick={(e) => {
-            if (!confirm(`Remove barcode ${primary.value}?`)) e.preventDefault()
-          }}
-        >
-          <XIcon className="size-3" />
-        </button>
-      </form>
-    )
-  }
-  if (!open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-        <ScanBarcodeIcon className="size-3.5" /> Assign
-      </button>
-    )
-  }
-  return (
-    <form action={add} className="grid gap-1">
-      <div className="flex items-center gap-1">
-        <BarcodeInput name="value" autoFocus required disabled={adding} aria-label={`Barcode for ${size.label}`} inputClassName="h-7 w-36" size="icon-sm" submitOnScan />
-        <Button type="submit" size="sm" variant="outline" disabled={adding} className="h-7 rounded-full px-2 text-xs">
-          {adding ? "…" : "Save"}
-        </Button>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Cancel" className="text-muted-foreground hover:text-foreground">
-          <XIcon className="size-3.5" />
-        </button>
-      </div>
-      {state?.error ? <p className="text-xs text-destructive">{state.error}</p> : null}
-    </form>
-  )
-}
-
-/** The stock lines of one variant: cards on phones, a nine-column table above. */
+/** The stock lines of one variant: cards on phones, an eight-column table above. */
 function SizesTable({ productId, variant, locations }: { productId: string; variant: Variant; locations: Location[] }) {
   const axis = variant.variant_type?.axis_label
   const single = !!variant.variant_type && !axis
@@ -210,9 +153,6 @@ function SizesTable({ productId, variant, locations }: { productId: string; vari
               />
             ) : null}
 
-            <div className="pt-0.5">
-              <BarcodeCell productId={productId} size={s} />
-            </div>
           </Card>
         ))}
       </CardList>
@@ -223,7 +163,6 @@ function SizesTable({ productId, variant, locations }: { productId: string; vari
             <TableRow className="hover:bg-transparent">
               <TableHead className="pl-5">{axisLabel}</TableHead>
               <TableHead>SKU</TableHead>
-              <TableHead>Barcode</TableHead>
               <TableHead className="text-right">Cost</TableHead>
               <TableHead className="text-right">Sell</TableHead>
               <TableHead className="text-right">On hand</TableHead>
@@ -237,9 +176,6 @@ function SizesTable({ productId, variant, locations }: { productId: string; vari
               <TableRow key={s.id} className="border-border/70 align-top">
                 <TableCell className="pl-5 font-medium">{s.label}</TableCell>
                 <TableCell className="font-mono text-xs text-muted-foreground">{s.sku ?? "—"}</TableCell>
-                <TableCell>
-                  <BarcodeCell productId={productId} size={s} />
-                </TableCell>
                 <TableCell className="text-right tabular">{fmtMoney(s.cost_price, s.currency)}</TableCell>
                 <TableCell className="text-right tabular">{fmtMoney(s.sell_price, s.currency)}</TableCell>
                 <TableCell className="text-right font-medium tabular">{fmtQty(s.stock_totals.quantity)}</TableCell>

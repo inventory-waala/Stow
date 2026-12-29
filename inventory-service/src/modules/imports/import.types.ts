@@ -25,7 +25,6 @@ export interface SizePreview {
   sku: string | null;
   action: ImportAction;
   size_id: string | null;
-  barcodes_added: string[];
   stock: StockLinePreview[];
 }
 
@@ -47,6 +46,8 @@ export interface ProductPreview {
   /** Any error keeps this product out of an apply; the others still go in. */
   errors: ImportIssue[];
   warnings: ImportIssue[];
+  /** Codes to print on this article; a barcode names the product. */
+  barcodes_added: string[];
   variants: VariantPreview[];
 }
 

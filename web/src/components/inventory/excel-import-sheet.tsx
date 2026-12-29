@@ -12,7 +12,8 @@ import {
 } from "lucide-react"
 
 import type { Location, VariantType } from "@/lib/inventory/types"
-import type { ImportPlan, PlanProblem, PlanSummary } from "@/lib/inventory/import/plan"
+import type { ImportPlan } from "@/lib/inventory/import/plan"
+import type { PlanProblem, PlanSummary } from "@/lib/inventory/import/check"
 import { costOf, PROVIDER_NAME, rateFor, type Usage } from "@/lib/inventory/import/provider"
 import {
   estimateTokens,

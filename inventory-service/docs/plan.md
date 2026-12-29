@@ -95,8 +95,7 @@ Build the inventory microservice using NestJS, following the technical specifica
 3. `VariantsModule`:
    - Variant CRUD (name unique per product; type change re-checks live sizes; last variant cannot be removed)
    - Size CRUD under a variant (`POST /variants/:id/sizes`, `PATCH|DELETE /sizes/:id`; last size cannot be removed; prices optional, `null` clears)
-   - `GET /sizes/lookup?barcode=` — resolve via `barcodes` table to the size, its variant and product
-4. Barcodes — add/remove codes on a size; enforce one `is_primary` per size
+4. Barcodes — add/remove codes on a product (`POST /products/:id/barcodes`, `DELETE /barcodes/:id`); enforce one `is_primary` per product, and `GET /products/lookup?barcode=` resolves a scan to the article with its variants and sizes so the size can be picked
 5. DTOs with class-validator for the promoted columns; `attributes` typed as `Record<string, unknown>` and validated by Ajv in the service layer
 
 **Deliverables**: Garment tenant can recreate the legacy `Products`/`Variants`/sizes data via the API (the e2e test does exactly this, mixing a sized variant and a single-unit pack under one product)

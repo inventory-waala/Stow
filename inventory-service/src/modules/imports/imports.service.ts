@@ -29,14 +29,11 @@ type Tx = Prisma.TransactionClient;
 export const IMPORT_REFERENCE = 'excel-import';
 
 const existingInclude = {
+  // Barcodes are printed on the article, so they come with the product.
+  barcodes: { select: { value: true, is_primary: true } },
   variants: {
     where: { deleted_at: null },
-    include: {
-      sizes: {
-        where: { deleted_at: null },
-        include: { barcodes: { select: { value: true, is_primary: true } } },
-      },
-    },
+    include: { sizes: { where: { deleted_at: null } } },
   },
 } satisfies Prisma.ProductInclude;
 
@@ -193,7 +190,9 @@ export class ImportsService {
       ...new Set(sizes.map((s) => s.sku).filter((s): s is string => !!s)),
     ];
     const barcodes = [
-      ...new Set(sizes.flatMap((s) => (s.barcodes ?? []).map((b) => b.value))),
+      ...new Set(
+        dto.products.flatMap((p) => (p.barcodes ?? []).map((b) => b.value)),
+      ),
     ];
 
     const [
@@ -258,11 +257,11 @@ export class ImportsService {
             where: {
               tenant_id: tenantId,
               value: { in: barcodes },
-              size: { deleted_at: null },
+              product: { deleted_at: null },
             },
-            select: { size_id: true, value: true },
+            select: { product_id: true, value: true },
           })
-        : Promise.resolve([] as Array<{ size_id: string; value: string }>),
+        : Promise.resolve([] as Array<{ product_id: string; value: string }>),
     ]);
 
     const snapTypes: SnapshotType[] = types.map((t) => ({
@@ -290,7 +289,7 @@ export class ImportsService {
       productsByImportIndex,
       uncodedNames: new Set(sameNames.map((p) => p.name)),
       skuOwner: new Map(skuRows.map((s) => [s.sku!, s.id])),
-      barcodeOwner: new Map(barcodeRows.map((b) => [b.value, b.size_id])),
+      barcodeOwner: new Map(barcodeRows.map((b) => [b.value, b.product_id])),
     };
   }
 
@@ -463,16 +462,14 @@ export class ImportsService {
       }
     }
 
-    const barcodes = sizeIds.flatMap(({ size, id }) =>
-      size.barcodes.map((b) => ({
-        tenant_id: tenantId,
-        size_id: id,
-        value: b.value,
-        type: (b.type as BarcodeType | null | undefined) ?? undefined,
-        is_primary: b.is_primary,
-        metadata: (b.metadata ?? {}) as Prisma.InputJsonValue,
-      })),
-    );
+    const barcodes = w.barcodes.map((b) => ({
+      tenant_id: tenantId,
+      product_id: productId,
+      value: b.value,
+      type: (b.type as BarcodeType | null | undefined) ?? undefined,
+      is_primary: b.is_primary,
+      metadata: (b.metadata ?? {}) as Prisma.InputJsonValue,
+    }));
     if (barcodes.length) await tx.barcode.createMany({ data: barcodes });
 
     await this.writeStock(tx, tenantId, actor, importId, file, w, sizeIds);
@@ -560,6 +557,7 @@ function toExisting(row: ProductRow): ExistingProduct {
     tags: row.tags,
     attributes: asObject(row.attributes),
     metadata: asObject(row.metadata),
+    barcodes: row.barcodes,
     variants: row.variants.map((v) => ({
       id: v.id,
       name: v.name,
@@ -572,7 +570,6 @@ function toExisting(row: ProductRow): ExistingProduct {
         sku: s.sku,
         unit: s.unit,
         attributes: asObject(s.attributes),
-        barcodes: s.barcodes,
       })),
     })),
   };
