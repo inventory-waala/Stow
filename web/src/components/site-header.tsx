@@ -2,7 +2,6 @@
 
 import { usePathname } from "next/navigation"
 
-import { ThemeToggle } from "@/components/theme-toggle"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 
 const TITLES: Record<string, string> = {
@@ -31,10 +30,6 @@ export function SiteHeader() {
       <div className="flex w-full items-center gap-2 px-4 lg:px-6">
         <SidebarTrigger className="-ml-1.5 rounded-full text-muted-foreground" />
         <h1 className="text-sm font-medium">{titleFromPath(pathname)}</h1>
-
-        <div className="ml-auto flex items-center gap-1">
-          <ThemeToggle />
-        </div>
       </div>
     </header>
   )
