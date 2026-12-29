@@ -113,15 +113,9 @@ function SimpleUnitFields({ disabled }: { disabled?: boolean }) {
           <Input id="np-stock" name={`${p}[sizes][0][opening_stock]`} inputMode="decimal" placeholder="0" disabled={disabled} />
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="np-sku">SKU</Label>
-          <Input id="np-sku" name={`${p}[sizes][0][sku]`} maxLength={128} placeholder="Optional" disabled={disabled} />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="np-barcode">Barcode</Label>
-          <BarcodeInput id="np-barcode" name={`${p}[sizes][0][barcode]`} placeholder="Scan or type" disabled={disabled} />
-        </div>
+      <div className="grid gap-2">
+        <Label htmlFor="np-sku">SKU</Label>
+        <Input id="np-sku" name={`${p}[sizes][0][sku]`} maxLength={128} placeholder="Optional" disabled={disabled} />
       </div>
     </div>
   )
@@ -179,6 +173,16 @@ function NewProductForm({
           <div className="grid gap-2">
             <Label htmlFor="np-name">Name</Label>
             <Input id="np-name" name="name" required maxLength={200} disabled={pending} placeholder="Product name" />
+          </div>
+
+          {/* On the product, not on a size: the label on the box is the same
+              one whatever colour or size is inside. */}
+          <div className="grid gap-2">
+            <Label htmlFor="np-barcode">Barcode</Label>
+            <BarcodeInput id="np-barcode" name="barcode" placeholder="Scan or type" disabled={pending} />
+            <p className="text-xs text-muted-foreground">
+              The code printed on this article. Scanning it later finds the product, whichever size you are counting.
+            </p>
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2">

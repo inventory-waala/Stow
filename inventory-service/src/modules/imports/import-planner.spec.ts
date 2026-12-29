@@ -47,6 +47,7 @@ const brief: ExistingProduct = {
   tags: ['briefs'],
   attributes: { hsn_code: '6107', fabric: 'cotton' },
   metadata: {},
+  barcodes: [{ value: '8901234567894', is_primary: true }],
   variants: [
     {
       id: 'v_navy',
@@ -61,7 +62,6 @@ const brief: ExistingProduct = {
           sku: 'BB-NAVY-M',
           unit: 'pcs',
           attributes: {},
-          barcodes: [{ value: '8901234567894', is_primary: true }],
         },
       ],
     },
@@ -87,7 +87,8 @@ function snapshot(over: Partial<CatalogSnapshot> = {}): CatalogSnapshot {
       ['BB-NAVY-M', 's_navy_m'],
       ['TAKEN', 's_other'],
     ]),
-    barcodeOwner: new Map([['8901234567894', 's_navy_m']]),
+    // A barcode is owned by the product it is printed on, not by a size.
+    barcodeOwner: new Map([['8901234567894', 'p_1001']]),
     ...over,
   };
 }
@@ -104,6 +105,7 @@ describe('planImport', () => {
             name: 'Vest',
             code: '2002',
             category_slug: 'innerwear',
+            barcodes: [{ value: '111' }],
             variants: [
               {
                 name: 'WHITE',
@@ -113,7 +115,6 @@ describe('planImport', () => {
                   {
                     label: 'S',
                     sku: 'V-W-S',
-                    barcodes: [{ value: '111' }],
                     opening_stock: [{ location_code: 'MAIN', quantity: '6' }],
                   },
                   {
@@ -137,7 +138,7 @@ describe('planImport', () => {
     expect(preview.products[0].action).toBe('create');
     expect(preview.summary.sizes.create).toBe(2);
     const w = writes.get(0)!;
-    expect(w.variants[0].sizes[0].barcodes).toEqual([
+    expect(w.barcodes).toEqual([
       { value: '111', type: undefined, is_primary: true, metadata: undefined },
     ]);
     expect(w.variants[0].sizes[0].stock[0]).toMatchObject({
@@ -157,6 +158,7 @@ describe('planImport', () => {
             code: '1001',
             tags: ['kids'],
             attributes: { fabric: 'modal' },
+            barcodes: [{ value: '8901234567894' }],
             variants: [
               {
                 name: 'NAVY',
@@ -164,7 +166,6 @@ describe('planImport', () => {
                   {
                     label: 'M',
                     sku: 'BB-NAVY-M',
-                    barcodes: [{ value: '8901234567894' }],
                     opening_stock: [{ location_code: 'MAIN', quantity: '12' }],
                   },
                   {
@@ -193,14 +194,15 @@ describe('planImport', () => {
       action: 'update',
       size_id: 's_navy_m',
       sku: undefined,
-      barcodes: [],
     });
+    // The code is already on this article, so there is nothing to add.
+    expect(w.barcodes).toEqual([]);
     expect(m.stock[0].action).toBe('set');
     expect(l).toMatchObject({ action: 'create', label: 'L' });
     expect(l.stock[0].action).toBe('in');
   });
 
-  it('rejects a SKU or barcode that belongs to another size, but still plans the other products', () => {
+  it('rejects a SKU that belongs to another size or a barcode that belongs to another product, but still plans the other products', () => {
     const { preview, writes } = planImport(
       plan({
         products: [
@@ -212,12 +214,8 @@ describe('planImport', () => {
           {
             name: 'B',
             code: 'B1',
-            variants: [
-              {
-                name: 'Default',
-                sizes: [{ barcodes: [{ value: '8901234567894' }] }],
-              },
-            ],
+            barcodes: [{ value: '8901234567894' }],
+            variants: [{ name: 'Default' }],
           },
           { name: 'C', code: 'C1', variants: [{ name: 'Default' }] },
         ],

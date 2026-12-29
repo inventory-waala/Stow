@@ -24,6 +24,7 @@ import { LocationsList, NewLocationForm } from "./locations-panel"
 import { MovementsTable } from "./movements-table"
 import { NewProductSheet } from "./new-product-sheet"
 import { EmptyRow, Panel, ServiceNotice, SizeText, fmtQty } from "./primitives"
+import { ProductBarcodes } from "./product-barcodes"
 import { ProductEditForm } from "./product-edit-form"
 import { ProductSearch, ProductsTable, StatusPill } from "./products-table"
 import { QuickStockSheet, ScanStockBox } from "./quick-stock-sheet"
@@ -42,6 +43,9 @@ export function InventoryActions({ query, model }: { query?: string; model: stri
   const products = useResource("products", { q: query })
   const variantTypes = useResource("variant-types")
   const locations = useResource("locations")
+  // Only the Excel import needs these: it re-checks a merged multi-sheet
+  // plan in the browser, which means resolving its category slugs there.
+  const categories = useResource("categories")
   const items = products.ok ? products.data.items : []
   const locs = locations.ok ? locations.data : []
   const types = variantTypes.ok ? variantTypes.data : []
@@ -51,7 +55,12 @@ export function InventoryActions({ query, model }: { query?: string; model: stri
       <ScanStockBox products={items} locations={locs} />
       <QuickStockSheet products={items} locations={locs} />
       <NewProductSheet variantTypes={types} locations={locs} />
-      <ExcelImportSheet variantTypes={types} locations={locs} model={model} />
+      <ExcelImportSheet
+        variantTypes={types}
+        categories={categories.ok ? categories.data : []}
+        locations={locs}
+        model={model}
+      />
     </div>
   )
 }
@@ -123,9 +132,17 @@ export function ProductView({ id }: { id: string }) {
             <ProductMovements id={id} />
           </DataBoundary>
         </Panel>
-        <Panel title="Details" description="Name, code, tags and any properties you want to record.">
-          <ProductEditForm product={p} />
-        </Panel>
+        <div className="space-y-6">
+          <Panel
+            title="Barcodes"
+            description="The codes printed on this article. Scanning one lands here, then you pick the size."
+          >
+            <ProductBarcodes productId={p.id} barcodes={p.barcodes} />
+          </Panel>
+          <Panel title="Details" description="Name, code, tags and any properties you want to record.">
+            <ProductEditForm product={p} />
+          </Panel>
+        </div>
       </div>
     </>
   )

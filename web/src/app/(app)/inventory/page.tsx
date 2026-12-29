@@ -13,7 +13,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
 
   return (
     <>
-      <PageData preload={[["products", { q: query }], ["variant-types"], ["locations"]]} />
+      <PageData preload={[["products", { q: query }], ["variant-types"], ["locations"], ["categories"]]} />
       <PageHeader
         title="Inventory"
         description="Products, their variants, and stock per size."

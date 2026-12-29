@@ -52,6 +52,11 @@ export interface Location {
   _count?: { stock: number; children: number }
 }
 
+/**
+ * A code printed on an article. Barcodes belong to the product, not to one of
+ * its sizes: the same label goes on the box whatever colour or size is in it,
+ * so a scan names the product and the size is chosen after.
+ */
 export interface Barcode {
   id: string
   value: string
@@ -78,7 +83,6 @@ export interface Size {
   unit: string
   sort: number
   attributes: Json
-  barcodes: Barcode[]
   stock: StockLevel[]
   stock_totals: StockTotals
 }
@@ -94,16 +98,12 @@ export interface Variant {
   stock_totals: StockTotals
 }
 
-/** What `GET /sizes/lookup?barcode=` returns: the size with its variant and product. */
-export interface ScannedSize extends Size {
-  variant: {
-    id: string
-    name: string
-    attributes: Json
-    product: { id: string; name: string; code: string | null }
-    variant_type: VariantTypeSummary | null
-  }
-}
+/**
+ * What `GET /products/lookup?barcode=` returns: the whole article, variants
+ * and sizes included, because the scan names the product and the operator
+ * still has to say which size was in their hand.
+ */
+export type ScannedProduct = Product
 
 /** What stock rows and movements carry to name their size. */
 export interface SizeRef {
@@ -122,7 +122,6 @@ export interface ListSize {
   unit: string
   sell_price: string | null
   currency: string
-  barcodes: Array<Pick<Barcode, "value" | "is_primary">>
   stock_totals: StockTotals
 }
 
@@ -135,14 +134,16 @@ export interface ProductListItem {
   attributes: Json
   updated_at: string
   category: Pick<Category, "id" | "slug" | "name"> | null
+  barcodes: Array<Pick<Barcode, "value" | "is_primary">>
   variants: Array<{ id: string; name: string; sizes: ListSize[]; stock_totals: StockTotals }>
   variant_count: number
   size_count: number
   stock: StockTotals
 }
 
-export interface Product extends Omit<ProductListItem, "variant_count" | "size_count" | "variants"> {
+export interface Product extends Omit<ProductListItem, "variant_count" | "size_count" | "variants" | "barcodes"> {
   description: string | null
+  barcodes: Barcode[]
   variants: Variant[]
 }
 

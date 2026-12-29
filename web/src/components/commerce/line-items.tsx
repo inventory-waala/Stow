@@ -100,8 +100,11 @@ const isSingleUnit = (group: VariantGroup) =>
  * one colour in one go, not four searches for the same shirt. So the list is
  * one row per variant, and picking one opens its sizes with a quantity each.
  *
- * A scanned barcode still identifies exactly one size, so it skips the size
- * step and adds that line directly.
+ * A scanned barcode names the article, not one of its sizes, so it cannot
+ * skip the size step on its own: it narrows to the article and then goes as
+ * far as it can without guessing — straight in when the article has a single
+ * line, to the size chooser when it has one variant, to the variant list when
+ * it has several.
  */
 function LinePicker({
   lines,
@@ -220,10 +223,33 @@ function LinePicker({
           title="Scan to add a line"
           hint="Scan or type a barcode"
           onScan={(code) => {
-            // A barcode names one size exactly, so there is nothing to choose.
-            const hit = lines.find((l) => l.barcodes.includes(code.trim()))
-            if (hit) addOne(hit)
-            else setQuery(code)
+            const value = code.trim()
+            const hits = lines.filter((l) => l.barcodes.includes(value))
+            // Nothing carries this code: leave it in the box as a search, so a
+            // mistyped or unassigned barcode is still a way in.
+            if (!hits.length) {
+              setQuery(code)
+              return
+            }
+            // One line in the whole article: there is nothing to choose.
+            if (hits.length === 1) {
+              addOne(hits[0])
+              return
+            }
+            const group =
+              new Set(hits.map((h) => h.variantId)).size === 1
+                ? groups.find((g) => g.key === hits[0].variantId)
+                : undefined
+            if (group) {
+              setQuery("")
+              setActive(0)
+              setChosen(group)
+              return
+            }
+            // Several variants carry it; the search lists them to pick from.
+            setQuery(value)
+            setActive(0)
+            setChosen(null)
           }}
         />
       </div>

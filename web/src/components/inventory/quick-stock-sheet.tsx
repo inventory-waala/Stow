@@ -29,6 +29,11 @@ export interface Line {
   label: string
   sku: string | null
   unit: string
+  /**
+   * The codes printed on this line's article. They belong to the product, so
+   * every size of it carries the same ones: a scan narrows to the article and
+   * the size is still a choice.
+   */
   barcodes: string[]
   totals: StockTotals
   /** Catalog price, used as the default rate on a sales order line. */
@@ -41,9 +46,9 @@ export interface Line {
 export function flattenLines(products: ProductListItem[]): Line[] {
   const out: Line[] = []
   for (const p of products) {
+    const barcodes = p.barcodes.map((b) => b.value)
     for (const v of p.variants) {
       for (const s of v.sizes) {
-        const barcodes = s.barcodes.map((b) => b.value)
         out.push({
           sizeId: s.id,
           productId: p.id,
@@ -68,11 +73,13 @@ export function flattenLines(products: ProductListItem[]): Line[] {
 
 /** "Boyleg Brief · 1001 NAVY" — the heading; the value ("M") goes on the line below. */
 export const lineTitle = (l: Line) => `${l.product} · ${l.variant}`
-/** What identifies the line under the heading: its value, then SKU / barcode. */
+/**
+ * What identifies the line under the heading: its value, then its SKU. Not the
+ * barcode: that is the article's, so printing it on every size of the article
+ * would be the same string repeated down the list without telling them apart.
+ */
 export const lineDetail = (l: Line) =>
-  [l.label === "Default" ? null : l.label, l.sku ? `SKU ${l.sku}` : null, l.barcodes[0] ? `barcode ${l.barcodes[0]}` : null]
-    .filter(Boolean)
-    .join(" · ") || "single unit"
+  [l.label === "Default" ? null : l.label, l.sku ? `SKU ${l.sku}` : null].filter(Boolean).join(" · ") || "single unit"
 
 /**
  * "Move stock" from the inventory list: pick any stock line — by product,
@@ -163,8 +170,21 @@ export function ScanStockBox({ products, locations }: { products: ProductListIte
   )
 }
 
-export const exactMatch = (lines: Line[], q: string) =>
-  q ? lines.find((l) => l.barcodes.some((b) => b.toLowerCase() === q) || l.sku?.toLowerCase() === q) : undefined
+/**
+ * The one line a typed or scanned value names outright, if there is one.
+ *
+ * A SKU is a stock line's own code, so it always names one. A barcode is the
+ * article's, shared by every size of it, so it only names a line when the
+ * article has exactly one — otherwise picking the first would quietly move
+ * stock on a size nobody chose, and the list has to be shown instead.
+ */
+export const exactMatch = (lines: Line[], q: string) => {
+  if (!q) return undefined
+  const bySku = lines.find((l) => l.sku?.toLowerCase() === q)
+  if (bySku) return bySku
+  const byBarcode = lines.filter((l) => l.barcodes.some((b) => b.toLowerCase() === q))
+  return byBarcode.length === 1 ? byBarcode[0] : undefined
+}
 
 function QuickStockBody({
   products,
@@ -250,7 +270,8 @@ export function LinePicker({
   const [active, setActive] = useState(0)
   const listId = useId()
   const q = query.trim().toLowerCase()
-  // A scanned barcode matches exactly and jumps straight to the line.
+  // A code that names one line sits at the top of the list, ahead of the
+  // text matches; one that names a whole article just filters.
   const exact = exactMatch(lines, q)
   const matches = q ? lines.filter((l) => q.split(/\s+/).every((w) => l.text.includes(w))) : lines
   const shown = (exact ? [exact, ...matches.filter((m) => m !== exact)] : matches).slice(0, 40)
@@ -312,7 +333,10 @@ export function LinePicker({
         <ScanButton
           title="Scan the line's barcode"
           onScan={(v) => {
-            // A known code goes straight through; an unknown one is left in the box to show "nothing matches".
+            // A code that lands on one line goes straight through. A barcode
+            // shared by an article's sizes, or an unknown one, is left in the
+            // box: the list then shows the sizes to choose from, or says
+            // nothing matches.
             const hit = exactMatch(lines, v.toLowerCase())
             if (hit) onPick(hit)
             else onQuery(v)

@@ -145,13 +145,15 @@ const inv = (m, p, b) => call(INV, m, p, b);
     code: '1001',
     tags: ['innerwear', 'boys'],
     attributes: { hsn: 6107, fabric: 'cotton' },
+    // The code is printed on the article, so it is the product's, not a size's.
+    barcodes: [{ value: `890${Date.now()}1`, type: 'EAN13' }],
     variants: [
       {
         name: '1001 NAVY',
         variant_type_id: sizedType,
         attributes: { colour: 'navy' },
         sizes: [
-          { label: 'S', sku: '1001-NAVY-S', cost_price: '80', sell_price: '120', barcodes: [{ value: `890${Date.now()}1`, type: 'EAN13' }] },
+          { label: 'S', sku: '1001-NAVY-S', cost_price: '80', sell_price: '120' },
           { label: 'M', sku: '1001-NAVY-M', cost_price: '80', sell_price: '120' },
           { label: 'L', sku: '1001-NAVY-L', cost_price: '85', sell_price: '130' },
         ],
@@ -192,7 +194,7 @@ const inv = (m, p, b) => call(INV, m, p, b);
 
   const sS = navy?.sizes?.find((s) => s.label === 'S');
   const sM = navy?.sizes?.find((s) => s.label === 'M');
-  const ean = sS?.barcodes?.[0]?.value;
+  const ean = product?.barcodes?.[0]?.value;
 
   r = await inv('POST', '/products', {
     name: 'Dup variant names',
@@ -242,9 +244,9 @@ const inv = (m, p, b) => call(INV, m, p, b);
   check('variant type in use cannot be deleted -> 409', r.status === 409);
 
   // ── 6. lookup + filters ───────────────────────────────────────────────
-  r = await inv('GET', `/sizes/lookup?barcode=${encodeURIComponent(ean)}`);
-  check('barcode lookup resolves the size (with its variant + product)',
-    r.ok && r.d?.id === sS?.id && r.d?.variant?.product?.id === product?.id);
+  r = await inv('GET', `/products/lookup?barcode=${encodeURIComponent(ean)}`);
+  check('barcode lookup resolves the article (with its variants + sizes to pick from)',
+    r.ok && r.d?.id === product?.id && r.d?.variants?.length === 4);
 
   r = await inv('GET', '/products?attr[fabric]=cotton');
   check('attr[fabric]=cotton filter finds the product',

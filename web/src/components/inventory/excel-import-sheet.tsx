@@ -3,16 +3,27 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import {
   ArrowLeftIcon,
+  CheckIcon,
   CircleAlertIcon,
+  CircleCheckIcon,
   FileSpreadsheetIcon,
   Loader2Icon,
   SparklesIcon,
   TableIcon,
   UploadIcon,
+  XIcon,
 } from "lucide-react"
 
-import type { Location, VariantType } from "@/lib/inventory/types"
-import type { ImportPlan, PlanProblem, PlanSummary } from "@/lib/inventory/import/plan"
+import type { Category, Location, VariantType } from "@/lib/inventory/types"
+import type { ImportPlan } from "@/lib/inventory/import/plan"
+import {
+  summarizePlan,
+  validatePlan,
+  type PlanContext,
+  type PlanProblem,
+  type PlanSummary,
+} from "@/lib/inventory/import/check"
+import { mergePlans, type SheetPlan } from "@/lib/inventory/import/merge"
 import { costOf, PROVIDER_NAME, rateFor, type Usage } from "@/lib/inventory/import/provider"
 import {
   estimateTokens,
@@ -26,6 +37,8 @@ import {
   type SheetSummary,
 } from "@/lib/inventory/import/workbook"
 import { Button } from "@/components/ui/button"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import {
   FormSheet,
   FormSheetBody,
@@ -42,26 +55,51 @@ import { ImportReview } from "./import-review"
  * spreadsheet, so a model reads it instead of someone retyping it.
  *
  * A workbook usually holds several sheets — one per season, per category, per
- * year — and only the user knows which one is the live stock list. So the file
- * is read in the browser, the sheets are listed with a preview, and nothing
- * leaves the tab until a sheet is picked and the send is confirmed.
+ * godown — and the stock list is often spread across more than one of them.
+ * So the file is read in the browser, the sheets are listed with a preview,
+ * and the user ticks every sheet that holds stock. Nothing leaves the tab
+ * until that choice is confirmed.
+ *
+ * Each picked sheet is then read in its own request: one timeout budget and
+ * one failure boundary each, so a long workbook cannot run out of time
+ * halfway and a sheet the model chokes on does not cost you the others. The
+ * plans are merged here (see `import/merge.ts`) and the merged whole is
+ * re-checked before review, which is what catches an SKU reused across two
+ * sheets.
  */
 
 type Step = "file" | "sheet" | "confirm" | "parsing" | "review"
+
+/** Matches the `notes` cap on the parse route. */
+const NOTES_MAX = 4000
+
+type RunStatus = "queued" | "reading" | "done" | "failed" | "skipped"
+
+interface SheetRun {
+  sheet: string
+  status: RunStatus
+  /** Set once the sheet is read, for the per-sheet line in the progress list. */
+  rows?: number
+  error?: string
+}
 
 interface ParseResult {
   plan: ImportPlan
   problems: PlanProblem[]
   summary: PlanSummary
   usage: Usage
+  sheets: string[]
+  failures: Array<{ sheet: string; message: string; detail?: string }>
 }
 
 export function ExcelImportSheet({
   variantTypes,
+  categories,
   locations,
   model,
 }: {
   variantTypes: VariantType[]
+  categories: Category[]
   locations: Location[]
   /** Resolved server-side, so the confirm step quotes the model actually in use. */
   model: string
@@ -74,7 +112,7 @@ export function ExcelImportSheet({
       open={open}
       onOpenChange={(next) => {
         // Remounting the flow on each open clears the previous workbook, the
-        // picked sheet and any plan: an import always starts from scratch.
+        // picked sheets and any plan: an import always starts from scratch.
         if (next) setSession((n) => n + 1)
         setOpen(next)
       }}
@@ -87,27 +125,53 @@ export function ExcelImportSheet({
           </Button>
         }
       />
-      <ImportFlow key={session} variantTypes={variantTypes} locations={locations} model={model} />
+      <ImportFlow
+        key={session}
+        variantTypes={variantTypes}
+        categories={categories}
+        locations={locations}
+        model={model}
+      />
     </FormSheet>
   )
 }
 
-function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantType[]; locations: Location[]; model: string }) {
+function ImportFlow({
+  variantTypes,
+  categories,
+  locations,
+  model,
+}: {
+  variantTypes: VariantType[]
+  categories: Category[]
+  locations: Location[]
+  model: string
+}) {
   const [step, setStep] = useState<Step>("file")
   const [failure, setFailure] = useState<{ message: string; detail?: string } | null>(null)
   const [workbook, setWorkbook] = useState<LoadedWorkbook | null>(null)
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string[]>([])
+  const [notes, setNotes] = useState("")
   const [reading, setReading] = useState(false)
+  const [runs, setRuns] = useState<SheetRun[]>([])
   const [progress, setProgress] = useState<{ status: string; thinking?: string; chars: number }>({ status: "", chars: 0 })
   const [result, setResult] = useState<ParseResult | null>(null)
   const abort = useRef<AbortController | null>(null)
 
-  const sheet = workbook?.sheets.find((s) => s.name === picked) ?? null
+  /** The tenant's catalogue, for re-checking the merged plan in the browser. */
+  const ctx = useMemo<PlanContext>(() => ({ variantTypes, categories, locations }), [variantTypes, categories, locations])
 
-  /** The chosen sheet's cells, recomputed only when the choice changes. */
-  const grid = useMemo<Grid | null>(() => {
-    if (!workbook || !picked) return null
-    return extract(workbook.book.Sheets[picked])
+  /**
+   * The picked sheets in workbook order with their cells, recomputed only
+   * when the choice changes. Workbook order rather than click order so the
+   * first sheet of the file wins a merge conflict, which is what a person
+   * reading left to right expects.
+   */
+  const chosen = useMemo<Array<{ sheet: SheetSummary; grid: Grid }>>(() => {
+    if (!workbook || !picked.length) return []
+    return workbook.sheets
+      .filter((s) => picked.includes(s.name))
+      .map((sheet) => ({ sheet, grid: extract(workbook.book.Sheets[sheet.name]) }))
   }, [workbook, picked])
 
   const onFile = useCallback(async (file: File) => {
@@ -116,10 +180,10 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
     try {
       const loaded = await readWorkbook(file)
       setWorkbook(loaded)
-      // Pre-select when there is exactly one sheet with anything in it, but
-      // still show the picker: the user confirms which sheet, always.
+      // Pre-tick when there is exactly one sheet with anything in it, but
+      // still show the picker: the user confirms which sheets, always.
       const usable = loaded.sheets.filter((s) => !s.empty)
-      setPicked(usable.length === 1 ? usable[0].name : null)
+      setPicked(usable.length === 1 ? [usable[0].name] : [])
       setStep("sheet")
     } catch (err) {
       setFailure({
@@ -131,89 +195,90 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
     }
   }, [])
 
+  const toggle = useCallback((name: string) => {
+    setPicked((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]))
+  }, [])
+
   const parse = useCallback(async () => {
-    if (!workbook || !sheet || !grid) return
+    if (!workbook || !chosen.length) return
     const controller = new AbortController()
     abort.current = controller
     setFailure(null)
-    setProgress({ status: "Sending the sheet…", chars: 0 })
+    setRuns(chosen.map(({ sheet, grid }) => ({ sheet: sheet.name, status: "queued", rows: grid.rows.length })))
+    setProgress({ status: "", chars: 0 })
     setStep("parsing")
 
-    try {
-      const response = await fetch("/api/inventory/import/parse", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+    const mark = (sheet: string, patch: Partial<SheetRun>) =>
+      setRuns((prev) => prev.map((run) => (run.sheet === sheet ? { ...run, ...patch } : run)))
+
+    const plans: SheetPlan[] = []
+    const usages: Usage[] = []
+    const failures: ParseResult["failures"] = []
+
+    for (const [index, { sheet, grid }] of chosen.entries()) {
+      if (controller.signal.aborted) break
+      mark(sheet.name, { status: "reading" })
+      setProgress({ status: `Sending “${sheet.name}”…`, chars: 0 })
+
+      const outcome = await parseSheet({
         signal: controller.signal,
-        body: JSON.stringify({
+        body: {
           fileName: workbook.fileName,
           sheetName: sheet.name,
           text: gridToText(grid),
           rowsSent: grid.rows.length,
           totalRows: grid.totalRows,
           truncated: grid.truncated,
-        }),
+          sheetIndex: index,
+          sheetCount: chosen.length,
+          notes: notes.trim() || undefined,
+        },
+        onProgress: (patch) => setProgress((p) => ({ ...p, ...patch })),
       })
 
-      if (!response.ok || !response.body) {
-        const event = await response.json().catch(() => null)
-        setFailure({ message: event?.message ?? `The import service answered ${response.status}.`, detail: event?.detail })
-        setStep("confirm")
-        return
-      }
-
-      // NDJSON: one event per line, so a partial chunk is held over.
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ""
-      let done: ParseResult | null = null
-
-      for (;;) {
-        const { value, done: finished } = await reader.read()
-        if (finished) break
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split("\n")
-        buffer = lines.pop() ?? ""
-        for (const line of lines) {
-          if (!line.trim()) continue
-          let event: Record<string, unknown>
-          try {
-            event = JSON.parse(line)
-          } catch {
-            continue
-          }
-          if (event.type === "status") {
-            setProgress((p) => ({ ...p, status: String(event.message) }))
-          } else if (event.type === "thinking") {
-            setProgress((p) => ({ ...p, thinking: String(event.message) }))
-          } else if (event.type === "progress") {
-            setProgress((p) => ({ ...p, status: "Writing the plan…", chars: Number(event.chars) || 0 }))
-          } else if (event.type === "error") {
-            setFailure({ message: String(event.message), detail: event.detail ? String(event.detail) : undefined })
-          } else if (event.type === "done") {
-            done = event as unknown as ParseResult
-          }
-        }
-      }
-
-      if (done) {
-        setResult(done)
-        setStep("review")
+      if (outcome.ok) {
+        plans.push({ sheet: sheet.name, plan: outcome.plan })
+        usages.push(outcome.usage)
+        mark(sheet.name, { status: "done" })
+      } else if (outcome.aborted) {
+        mark(sheet.name, { status: "skipped" })
       } else {
-        setStep("confirm")
+        failures.push({ sheet: sheet.name, message: outcome.message, detail: outcome.detail })
+        mark(sheet.name, { status: "failed", error: outcome.message })
       }
-    } catch (err) {
-      if (controller.signal.aborted) {
-        setStep("confirm")
-        return
-      }
-      setFailure({ message: "The import request failed.", detail: err instanceof Error ? err.message : undefined })
-      setStep("confirm")
-    } finally {
-      abort.current = null
     }
-  }, [workbook, sheet, grid])
+
+    setRuns((prev) => prev.map((run) => (run.status === "queued" ? { ...run, status: "skipped" } : run)))
+    abort.current = null
+
+    // Nothing usable came back: stay on confirm with the reason, so the
+    // choice of sheets is still there to adjust.
+    if (!plans.length) {
+      setFailure(
+        failures[0]
+          ? { message: failures.length === 1 ? failures[0].message : `None of the ${failures.length} sheets could be read.`, detail: failures[0].detail }
+          : null
+      )
+      setStep("confirm")
+      return
+    }
+
+    // A cancelled run still shows what it already paid for, rather than
+    // throwing away sheets that finished.
+    const merged = mergePlans(plans)
+    setResult({
+      plan: merged.plan,
+      problems: [...merged.problems, ...validatePlan(merged.plan, ctx)],
+      summary: summarizePlan(merged.plan),
+      usage: totalUsage(usages),
+      sheets: plans.map((p) => p.sheet),
+      failures,
+    })
+    setStep("review")
+  }, [workbook, chosen, ctx, notes])
 
   const wide = step === "review"
+  const many = chosen.length > 1
 
   return (
     <FormSheetContent width={wide ? "3xl" : "xl"}>
@@ -229,9 +294,12 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
       <FormSheetBody>
         <FormSheetDescription>
           {step === "file" && "Your existing stock sheet is read and turned into a draft catalogue. You review it before anything is saved."}
-          {step === "sheet" && `${workbook?.fileName} — pick the sheet that holds the stock list.`}
+          {step === "sheet" && `${workbook?.fileName} — tick every sheet that holds stock.`}
           {step === "confirm" && "Check what is about to be sent."}
-          {step === "parsing" && "Reading the sheet. This takes a minute or two on a long one."}
+          {step === "parsing" &&
+            (many
+              ? "Reading the sheets, one at a time. This takes a minute or two each."
+              : "Reading the sheet. This takes a minute or two on a long one.")}
           {step === "review" && "The draft. Nothing has been written to your inventory yet."}
         </FormSheetDescription>
 
@@ -240,21 +308,22 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
         {step === "file" && <FilePicker onFile={onFile} reading={reading} />}
 
         {step === "sheet" && workbook && (
-          <SheetPicker sheets={workbook.sheets} picked={picked} onPick={setPicked} />
+          <SheetPicker sheets={workbook.sheets} picked={picked} onToggle={toggle} onSet={setPicked} />
         )}
 
-        {step === "confirm" && sheet && grid && (
+        {step === "confirm" && chosen.length > 0 && (
           <Confirmation
-            sheet={sheet}
-            grid={grid}
+            chosen={chosen}
             fileName={workbook!.fileName}
             variantTypes={variantTypes}
             locations={locations}
             model={model}
+            notes={notes}
+            onNotes={setNotes}
           />
         )}
 
-        {step === "parsing" && <Parsing progress={progress} />}
+        {step === "parsing" && <Parsing runs={runs} progress={progress} />}
 
         {step === "review" && result && (
           <ImportReview
@@ -263,7 +332,8 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
             summary={result.summary}
             usage={result.usage}
             fileName={workbook!.fileName}
-            sheetName={sheet?.name ?? ""}
+            sheets={result.sheets}
+            failures={result.failures}
           />
         )}
       </FormSheetBody>
@@ -271,12 +341,12 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
       <FormSheetFooter className="sm:justify-between">
         {step === "sheet" && (
           <>
-            <Button variant="ghost" onClick={() => { setStep("file"); setWorkbook(null); setPicked(null) }}>
+            <Button variant="ghost" onClick={() => { setStep("file"); setWorkbook(null); setPicked([]) }}>
               <ArrowLeftIcon className="size-4" />
               Another file
             </Button>
-            <Button disabled={!picked} onClick={() => setStep("confirm")}>
-              Continue
+            <Button disabled={!picked.length} onClick={() => setStep("confirm")}>
+              {picked.length > 1 ? `Continue with ${picked.length} sheets` : "Continue"}
             </Button>
           </>
         )}
@@ -285,7 +355,7 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
           <>
             <Button variant="ghost" onClick={() => setStep("sheet")}>
               <ArrowLeftIcon className="size-4" />
-              Pick another sheet
+              {many ? "Change the sheets" : "Pick another sheet"}
             </Button>
             <Button onClick={parse}>
               <SparklesIcon className="size-4" />
@@ -296,20 +366,129 @@ function ImportFlow({ variantTypes, locations, model }: { variantTypes: VariantT
 
         {step === "parsing" && (
           <Button variant="ghost" onClick={() => abort.current?.abort()}>
-            Cancel
+            {many ? "Stop after this sheet" : "Cancel"}
           </Button>
         )}
 
         {step === "review" && (
           <Button variant="ghost" onClick={() => { setStep("sheet"); setResult(null) }}>
             <ArrowLeftIcon className="size-4" />
-            Try another sheet
+            {many ? "Change the sheets" : "Try another sheet"}
           </Button>
         )}
       </FormSheetFooter>
     </FormSheetContent>
   )
 }
+
+// ── Reading one sheet ───────────────────────────────────────────────────
+
+interface SheetBody {
+  fileName: string
+  sheetName: string
+  text: string
+  rowsSent: number
+  totalRows: number
+  truncated: boolean
+  sheetIndex: number
+  sheetCount: number
+  notes?: string
+}
+
+type SheetOutcome =
+  | { ok: true; plan: ImportPlan; usage: Usage }
+  | { ok: false; aborted: true }
+  | { ok: false; aborted?: false; message: string; detail?: string }
+
+/**
+ * One sheet, one request. The route streams NDJSON: status and progress lines
+ * while the model writes, then one `done` carrying the plan.
+ */
+async function parseSheet({
+  body,
+  signal,
+  onProgress,
+}: {
+  body: SheetBody
+  signal: AbortSignal
+  onProgress: (patch: { status?: string; thinking?: string; chars?: number }) => void
+}): Promise<SheetOutcome> {
+  try {
+    const response = await fetch("/api/inventory/import/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal,
+      body: JSON.stringify(body),
+    })
+
+    if (!response.ok || !response.body) {
+      const event = await response.json().catch(() => null)
+      return {
+        ok: false,
+        message: event?.message ?? `The import service answered ${response.status}.`,
+        detail: event?.detail,
+      }
+    }
+
+    // NDJSON: one event per line, so a partial chunk is held over.
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ""
+    let done: { plan: ImportPlan; usage: Usage } | null = null
+    let error: { message: string; detail?: string } | null = null
+
+    for (;;) {
+      const { value, done: finished } = await reader.read()
+      if (finished) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split("\n")
+      buffer = lines.pop() ?? ""
+      for (const line of lines) {
+        if (!line.trim()) continue
+        let event: Record<string, unknown>
+        try {
+          event = JSON.parse(line)
+        } catch {
+          continue
+        }
+        if (event.type === "status") {
+          onProgress({ status: String(event.message) })
+        } else if (event.type === "thinking") {
+          onProgress({ thinking: String(event.message) })
+        } else if (event.type === "progress") {
+          onProgress({ status: "Writing the plan…", chars: Number(event.chars) || 0 })
+        } else if (event.type === "error") {
+          error = { message: String(event.message), detail: event.detail ? String(event.detail) : undefined }
+        } else if (event.type === "done") {
+          done = event as unknown as { plan: ImportPlan; usage: Usage }
+        }
+      }
+    }
+
+    if (done) return { ok: true, ...done }
+    if (error) return { ok: false, ...error }
+    return { ok: false, message: `Reading “${body.sheetName}” ended without a plan.` }
+  } catch (err) {
+    if (signal.aborted) return { ok: false, aborted: true }
+    return { ok: false, message: `The request for “${body.sheetName}” failed.`, detail: err instanceof Error ? err.message : undefined }
+  }
+}
+
+/** One bill for the run. A sheet with no published rate makes the total unpriced. */
+function totalUsage(usages: Usage[]): Usage {
+  return usages.reduce<Usage>(
+    (total, u) => ({
+      inputTokens: total.inputTokens + u.inputTokens,
+      outputTokens: total.outputTokens + u.outputTokens,
+      cachedTokens: total.cachedTokens + u.cachedTokens,
+      cacheWriteTokens: total.cacheWriteTokens + u.cacheWriteTokens,
+      costUsd: total.costUsd === null || u.costUsd === null ? null : total.costUsd + u.costUsd,
+    }),
+    { inputTokens: 0, outputTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, costUsd: 0 }
+  )
+}
+
+// ── Steps ───────────────────────────────────────────────────────────────
 
 function Failure({ message, detail }: { message: string; detail?: string }) {
   return (
@@ -360,37 +539,62 @@ function FilePicker({ onFile, reading }: { onFile: (file: File) => void; reading
 function SheetPicker({
   sheets,
   picked,
-  onPick,
+  onToggle,
+  onSet,
 }: {
   sheets: SheetSummary[]
-  picked: string | null
-  onPick: (name: string) => void
+  picked: string[]
+  onToggle: (name: string) => void
+  onSet: (names: string[]) => void
 }) {
-  const usable = sheets.filter((s) => !s.empty).length
+  const usable = sheets.filter((s) => !s.empty)
+  const allPicked = usable.length > 0 && usable.every((s) => picked.includes(s.name))
+
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">
-        {sheets.length} sheet{sheets.length === 1 ? "" : "s"} in this workbook
-        {usable !== sheets.length && `, ${sheets.length - usable} empty`}. One sheet is imported at a time.
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          {sheets.length} sheet{sheets.length === 1 ? "" : "s"} in this workbook
+          {usable.length !== sheets.length && `, ${sheets.length - usable.length} empty`}. Each picked sheet is read separately
+          and the results are merged.
+        </p>
+        {usable.length > 1 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            onClick={() => onSet(allPicked ? [] : usable.map((s) => s.name))}
+          >
+            {allPicked ? "Clear" : "Select all"}
+          </Button>
+        )}
+      </div>
 
-      <div role="radiogroup" aria-label="Sheet to import" className="space-y-2">
+      <div role="group" aria-label="Sheets to import" className="space-y-2">
         {sheets.map((s) => {
-          const selected = s.name === picked
+          const selected = picked.includes(s.name)
           return (
             <button
               key={s.name}
               type="button"
-              role="radio"
+              role="checkbox"
               aria-checked={selected}
               disabled={s.empty}
-              onClick={() => onPick(s.name)}
+              onClick={() => onToggle(s.name)}
               className={`w-full rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                 selected ? "border-brand bg-brand-soft" : "border-border/70 bg-card hover:bg-muted/40"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2 font-medium">
+                  <span
+                    aria-hidden
+                    className={`flex size-4 shrink-0 items-center justify-center rounded border ${
+                      selected ? "border-brand bg-brand text-brand-foreground" : "border-border bg-background"
+                    }`}
+                  >
+                    {selected && <CheckIcon className="size-3" strokeWidth={3} />}
+                  </span>
                   <TableIcon className="size-4 shrink-0 text-muted-foreground" />
                   <span className="truncate">{s.name}</span>
                 </span>
@@ -403,6 +607,14 @@ function SheetPicker({
           )
         })}
       </div>
+
+      {picked.length > 1 && (
+        <Note tone="info">
+          A product found on more than one of these sheets is merged into one, matched on its code — or on its name where the
+          sheet has no code column. Where two sheets disagree, the sheet nearer the front of the workbook wins and you are told
+          what was dropped.
+        </Note>
+      )}
     </div>
   )
 }
@@ -429,62 +641,129 @@ function Preview({ rows }: { rows: string[][] }) {
 }
 
 function Confirmation({
-  sheet,
-  grid,
+  chosen,
   fileName,
   variantTypes,
   locations,
   model,
+  notes,
+  onNotes,
 }: {
-  sheet: SheetSummary
-  grid: Grid
+  chosen: Array<{ sheet: SheetSummary; grid: Grid }>
   fileName: string
   variantTypes: VariantType[]
   locations: Location[]
   model: string
+  notes: string
+  onNotes: (value: string) => void
 }) {
-  const text = useMemo(() => gridToText(grid), [grid])
-  const inputTokens = estimateTokens(text) + 6000 // the instructions and catalogue ride along
-  // The plan is roughly as long as the sheet it describes; this is a guide for
-  // the person paying, not a quote.
-  const outputTokens = Math.min(64000, grid.rows.length * 90)
   const rate = rateFor(model)
-  const cost = rate ? costOf(rate, { input: inputTokens, output: outputTokens }) : null
+  const quote = useMemo(() => {
+    let inputTokens = 0
+    let cost: number | null = rate ? 0 : null
+    for (const [index, { grid }] of chosen.entries()) {
+      const sheetTokens = estimateTokens(gridToText(grid))
+      // The instructions and catalogue ride along with every request, but they
+      // are cached: the first sheet pays to write them, the rest only to read.
+      const overhead = 6000
+      inputTokens += sheetTokens + overhead
+      // The plan is roughly as long as the sheet it describes; this is a guide
+      // for the person paying, not a quote.
+      const output = Math.min(64000, grid.rows.length * 90)
+      if (rate && cost !== null) {
+        cost += costOf(rate, {
+          input: sheetTokens,
+          output,
+          ...(index === 0 ? { cacheWrite: overhead } : { cacheRead: overhead }),
+        })
+      }
+    }
+    return { inputTokens, cost }
+  }, [chosen, rate])
+
+  const rows = chosen.reduce((n, { grid }) => n + grid.rows.length, 0)
+  const truncated = chosen.filter(({ grid }) => grid.truncated)
+  const many = chosen.length > 1
 
   return (
     <div className="space-y-4">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl border border-border/70 bg-card p-4 text-sm">
         <dt className="text-muted-foreground">File</dt>
         <dd className="truncate font-medium">{fileName}</dd>
-        <dt className="text-muted-foreground">Sheet</dt>
-        <dd className="truncate font-medium">{sheet.name}</dd>
-        <dt className="text-muted-foreground">Rows</dt>
-        <dd className="font-medium">
-          {grid.rows.length.toLocaleString()}
-          {grid.truncated && <span className="text-muted-foreground"> of {grid.totalRows.toLocaleString()}</span>}
+        <dt className="text-muted-foreground">{many ? `Sheets (${chosen.length})` : "Sheet"}</dt>
+        <dd className="min-w-0 font-medium">
+          {many ? (
+            <ul className="space-y-0.5">
+              {chosen.map(({ sheet, grid }) => (
+                <li key={sheet.name} className="flex items-baseline justify-between gap-2">
+                  <span className="truncate">{sheet.name}</span>
+                  <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+                    {grid.rows.length.toLocaleString()} rows
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="truncate">{chosen[0].sheet.name}</span>
+          )}
         </dd>
+        <dt className="text-muted-foreground">Rows</dt>
+        <dd className="font-medium">{rows.toLocaleString()}</dd>
         <dt className="text-muted-foreground">Model</dt>
         <dd className="truncate font-mono text-xs">{model}</dd>
-        <dt className="text-muted-foreground">{cost === null ? "Size" : "Rough cost"}</dt>
+        <dt className="text-muted-foreground">{quote.cost === null ? "Size" : "Rough cost"}</dt>
         <dd className="font-medium">
-          {cost === null ? (
+          {quote.cost === null ? (
             <>
-              {inputTokens.toLocaleString()} tokens in{" "}
+              {quote.inputTokens.toLocaleString()} tokens in{" "}
               <span className="text-xs font-normal text-muted-foreground">(no published rate for this model)</span>
             </>
           ) : (
             <>
-              ~${cost.toFixed(2)}{" "}
-              <span className="text-xs font-normal text-muted-foreground">({inputTokens.toLocaleString()} tokens in)</span>
+              ~${quote.cost.toFixed(2)}{" "}
+              <span className="text-xs font-normal text-muted-foreground">
+                ({quote.inputTokens.toLocaleString()} tokens in{many ? `, ${chosen.length} requests` : ""})
+              </span>
             </>
           )}
         </dd>
       </dl>
 
-      {grid.truncated && (
+      {/* Nobody knows the file like the person who keeps it. A line about
+          what a column means, or which rows are junk, is worth more than any
+          amount of guessing from the cells alone. */}
+      <div className="grid gap-2">
+        <Label htmlFor="import-notes">Anything we should know about {many ? "these sheets" : "this sheet"}?</Label>
+        <Textarea
+          id="import-notes"
+          value={notes}
+          onChange={(e) => onNotes(e.target.value)}
+          maxLength={NOTES_MAX}
+          rows={3}
+          placeholder={'e.g. "RATE is the wholesale price, MRP is retail", "skip rows under the red TOTAL line", "QTY columns are pieces per size", "PCS/BOX is a pack size, not stock"'}
+        />
+        <p className="text-xs text-muted-foreground">
+          Optional, and sent with {many ? "every sheet" : "the sheet"}. It guides how the columns are read — it cannot override
+          the rules that keep prices out of inventory or stop values being invented.
+          {notes.length > NOTES_MAX - 500 ? ` ${NOTES_MAX - notes.length} characters left.` : ""}
+        </p>
+      </div>
+
+      {truncated.length > 0 && (
         <Note tone="warn">
-          This sheet has {grid.totalRows.toLocaleString()} rows and only the first {MAX_ROWS_PER_REQUEST.toLocaleString()} will be sent.
-          Import the rest by splitting the sheet in your spreadsheet app.
+          {truncated.length === 1
+            ? `“${truncated[0].sheet.name}” has ${truncated[0].grid.totalRows.toLocaleString()} rows and only the first ${MAX_ROWS_PER_REQUEST.toLocaleString()} will be sent.`
+            : `${truncated.length} of these sheets are longer than ${MAX_ROWS_PER_REQUEST.toLocaleString()} rows and will be cut off there: ${truncated
+                .map((t) => `“${t.sheet.name}”`)
+                .join(", ")}.`}{" "}
+          Import the rest by splitting those sheets in your spreadsheet app.
+        </Note>
+      )}
+
+      {many && (
+        <Note tone="info">
+          Each sheet is sent as its own request, one after another, so a sheet that fails does not cost you the rest. You can
+          stop part-way and still review what came back.
         </Note>
       )}
 
@@ -503,8 +782,8 @@ function Confirmation({
       )}
 
       <Note tone="info">
-        The cells of this sheet are sent to {PROVIDER_NAME}&apos;s API to be read. Nothing is written to your inventory — you get a
-        draft back to review.
+        The cells of {many ? "these sheets are" : "this sheet are"} sent to {PROVIDER_NAME}&apos;s API to be read. Nothing is
+        written to your inventory — you get a draft back to review.
       </Note>
     </div>
   )
@@ -524,17 +803,48 @@ function Note({ tone, children }: { tone: "info" | "warn"; children: React.React
   )
 }
 
-function Parsing({ progress }: { progress: { status: string; thinking?: string; chars: number } }) {
+function Parsing({ runs, progress }: { runs: SheetRun[]; progress: { status: string; thinking?: string; chars: number } }) {
+  const done = runs.filter((r) => r.status === "done").length
   return (
     <div className="space-y-3 rounded-xl border border-border/70 bg-card p-4">
       <p className="flex items-center gap-2 text-sm font-medium">
         <Loader2Icon className="size-4 animate-spin text-brand" />
         {progress.status || "Working…"}
+        {runs.length > 1 && (
+          <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+            {done}/{runs.length} sheets
+          </span>
+        )}
       </p>
       {progress.thinking && <p className="pl-6 text-xs text-muted-foreground italic">{progress.thinking}</p>}
       {progress.chars > 0 && (
         <p className="pl-6 text-xs text-muted-foreground">{(progress.chars / 1000).toFixed(1)}k characters of plan written</p>
       )}
+
+      {runs.length > 1 && (
+        <ul className="space-y-1 border-t border-border/60 pt-3 text-xs">
+          {runs.map((run) => (
+            <li key={run.sheet} className="flex items-baseline gap-2">
+              <RunIcon status={run.status} />
+              <span className={`min-w-0 flex-1 truncate ${run.status === "skipped" ? "text-muted-foreground line-through" : ""}`}>
+                {run.sheet}
+              </span>
+              <span className="shrink-0 text-muted-foreground tabular-nums">
+                {run.status === "failed" ? "failed" : run.status === "skipped" ? "not read" : `${(run.rows ?? 0).toLocaleString()} rows`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
+}
+
+function RunIcon({ status }: { status: RunStatus }) {
+  const className = "size-3.5 shrink-0 translate-y-0.5"
+  if (status === "done") return <CircleCheckIcon className={`${className} text-brand`} />
+  if (status === "failed") return <CircleAlertIcon className={`${className} text-destructive`} />
+  if (status === "reading") return <Loader2Icon className={`${className} animate-spin text-brand`} />
+  if (status === "skipped") return <XIcon className={`${className} text-muted-foreground`} />
+  return <span aria-hidden className={`${className} rounded-full border border-border`} />
 }

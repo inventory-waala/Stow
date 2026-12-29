@@ -103,9 +103,9 @@ The API returns every variant type with its axis spelled out — `axis_label` (t
 
 ## 3. Product → Variant → Size → Stock
 
-* **Product** is the catalog entry. It never holds stock.
+* **Product** is the catalog entry. It never holds stock. Barcodes hang off it: these tenants print one label per article and the same code goes on the box whatever colour or size is inside, so a scan names the product and the operator then picks the variant and size.
 * **Variant** is a named version of the product — "Navy", "1001 BOYLEG", "Gift pack of 3" — with its own properties (validated by its VariantType). It never holds stock or prices either.
-* **Size** is the stockable/sellable unit: one row per value of the variant type's axis field ("M", "500 ml", "12-pack"; "Default" for single-unit variants). The model is named Size for brevity; `label` is whatever the axis field is. Prices are here because each unit is priced on its own. Barcodes hang off sizes.
+* **Size** is the stockable/sellable unit: one row per value of the variant type's axis field ("M", "500 ml", "12-pack"; "Default" for single-unit variants). The model is named Size for brevity; `label` is whatever the axis field is. Prices are here because each unit is priced on its own. SKU is here too; barcodes are not.
 * **StockLevel** is the on-hand quantity of a size at a location. It is the single source of truth; totals are `SUM(quantity) GROUP BY size_id`, then summed per variant and per product.
 * **StockMovement** is an append-only ledger. Every StockLevel change is written here in the same transaction.
 
@@ -116,7 +116,7 @@ Mapping from the legacy garment app (`justanidea`):
 | `Products { name, HSN }` | `Product` with free-form `attributes.hsn` |
 | `Variants { name }` ("1001 BOYLEG") | `Variant` with its `VariantType` (whose Size field splits stock) |
 | `Variants.sizes[] { size, buyingPrice, sellingPrice, stock }` | One `Size` per entry with `label`, `cost_price`, `sell_price`; stock in `StockLevel` |
-| `Variants.barcode` | `Barcode` rows on the size (many per size) |
+| `Variants.barcode` | `Barcode` rows on the product (many per product) |
 | `Variants.supplierId` | `Variant.supplier_id` (loose reference to vendor-service) |
 | `Inventory_logs` | `StockMovement` |
 
@@ -155,7 +155,7 @@ erDiagram
   Category ||--o{ Category : "parent"
   Product ||--|{ Variant : "has"
   Variant ||--|{ Size : "comes in"
-  Size ||--o{ Barcode : "identified by"
+  Product ||--o{ Barcode : "identified by"
   Size ||--o{ StockLevel : "stocked at"
   Location ||--o{ StockLevel : "holds"
   Location ||--o{ Location : "parent"
@@ -280,6 +280,8 @@ Indexes: `(variant_id)`, `(tenant_id, deleted_at)`.
 
 Migration `20260918160000_variant_types_and_sizes` turned every old stock-unit row into one Variant (its name) holding one Size (label from `options.size`, else "Default"); old ids were kept as the Size ids so stock, movements and barcodes only had their FK column renamed.
 
+Migration `20261228120000_barcodes_on_product` then moved barcodes off the size and onto the product: each code was carried up to the product owning the size it was printed on, and where that left a product holding several primaries the oldest kept the flag. A code whose size had been hard-deleted was dropped — there was nothing left to scan it against.
+
 ---
 
 ## barcodes
@@ -288,7 +290,7 @@ Migration `20260918160000_variant_types_and_sizes` turned every old stock-unit r
 | ---------- | ----------- |
 | id         | cuid (PK)   |
 | tenant_id  | varchar     |
-| size_id    | cuid (FK, Cascade) |
+| product_id | cuid (FK, Cascade) |
 | value      | varchar     |
 | type       | enum        |
 | is_primary | boolean     |
@@ -469,7 +471,8 @@ DELETE /categories/:id
 
 # Products
 GET    /products                 ?q= &status= &category= &tag= &attr[hsn]=6107
-POST   /products                 { ..., variants: [{ name, variant_type_id?, attributes?, sizes?: [{ label?, sku?, cost_price?, sell_price?, barcodes? }] }] }
+POST   /products                 { ..., barcodes?: [{ value, type?, is_primary? }], variants: [{ name, variant_type_id?, attributes?, sizes?: [{ label?, sku?, cost_price?, sell_price? }] }] }
+GET    /products/lookup?barcode= (scan path → the whole article, variants and sizes included, so the size can be picked)
 GET    /products/:id             (variants → sizes → stock, with totals at every level)
 PATCH  /products/:id
 DELETE /products/:id             (soft delete, cascades to variants and sizes)
@@ -483,13 +486,12 @@ DELETE /variants/:id             (409 for the last variant of a product)
 
 # Sizes (the stock units)
 POST   /variants/:id/sizes       { label, sku?, cost_price?, sell_price? }  — label must be on the type's list; 400 for single-unit types
-GET    /sizes/lookup?barcode=    (scan path → size with its variant and product)
 GET    /sizes/:id
 PATCH  /sizes/:id                (prices, sku, label; null clears a price)
 DELETE /sizes/:id                (409 for the last size of a variant)
 
-# Barcodes
-POST   /sizes/:id/barcodes
+# Barcodes (printed on the article)
+POST   /products/:id/barcodes
 DELETE /barcodes/:id
 
 # Locations
@@ -541,7 +543,7 @@ src
  │  ├ categories
  │  ├ products                 (+ product-schema.service.ts: resolves a type, validates attributes/options)
  │  ├ variant-types            (CRUD + violations)
- │  ├ variants                 (variants, sizes, barcodes, /sizes/lookup)
+ │  ├ variants                 (variants and sizes)
  │  ├ locations                (tree, lazily created default location)
  │  └ stock                    (levels, ledger, reserve/release, reorder points)
  │
@@ -583,12 +585,12 @@ Routes under `/inventory`, all server-rendered with server actions; tokens never
 | --- | --- |
 | `/inventory` | Product list with search (name, code, variant name, SKU, barcode), variant/size counts, stock totals, and a "New product" sheet |
 | `/inventory` → New product | Name, code, tags and free-form **Properties** (key/value rows — HSN code, brand…), then a list of variant cards. After a create the sheet stays open with an empty form and a "created — open it" notice, so several products can be entered in a row. Each card is the legacy layout: **variant name**, its **variant type**, the type's fields, and a **sizes table** (Size · Cost price · Sell price · SKU). The column is named after the type's axis field (Size, Capacity…): a choice field gives toggle chips, a text field a "250 ml, 1 l" bulk-add box; a type without an axis shows one row; an untyped variant takes free labels |
-| `/inventory/[id]` | One block per variant (name, type, properties, totals) with its sizes table — per-size prices, barcode, on-hand/reserved, per-location breakdown, "Move" sheet — an "Add size" row offering only the unused sizes of the type, and an "Add a variant" form using the same card. Recent ledger and editable product details below |
+| `/inventory/[id]` | One block per variant (name, type, properties, totals) with its sizes table — per-size prices, SKU, on-hand/reserved, per-location breakdown, "Move" sheet — an "Add size" row offering only the unused sizes of the type, and an "Add a variant" form using the same card. Recent ledger, a **Barcodes** panel (the article's codes, add and remove) and editable product details below |
 | `/inventory/activity` | Full ledger plus everything below its reorder point, each row naming variant · size · SKU |
-| `/inventory/variant-types` | The only type catalog. A sheet with the built-in columns listed (Name required; cost/sell price, SKU, barcode optional, per value) and a **field builder** — one row per field (name, type, required, **Splits stock**; keys auto-derived and hidden). Ticking *Splits stock* on a field (only one; text or choice) makes its values the separately priced stock lines. A "Stock split" group in the common-fields palette (Size, Capacity, Pack size, Length, Voltage, Grade) and five templates seed it; JSON Schema is generated, never typed by hand |
+| `/inventory/variant-types` | The only type catalog. A sheet with the built-in columns listed (Name required; cost/sell price and SKU optional, per value — a barcode is the article's and is set on the product) and a **field builder** — one row per field (name, type, required, **Splits stock**; keys auto-derived and hidden). Ticking *Splits stock* on a field (only one; text or choice) makes its values the separately priced stock lines. A "Stock split" group in the common-fields palette (Size, Capacity, Pack size, Length, Voltage, Grade) and five templates seed it; JSON Schema is generated, never typed by hand |
 | `/inventory/locations` | Location tree and default location |
 
-Camera scanning lives in `lib/barcode/decoder.ts` (the browser's `BarcodeDetector` when present, `@zxing/browser` otherwise — both decode frames from one `<video>` owned by `hooks/use-barcode-scanner.ts`) and `components/inventory/scanner/`: `CameraScanner` is the viewfinder, `ScanButton` opens it in a bottom sheet and returns one code, `BarcodeInput` pairs it with an uncontrolled input so every "scan or type" field (assign barcode, size rows, the Move stock picker) accepts a phone camera; the header's **Scan** button opens the same sheet and lands on Move stock. The camera needs a secure context — HTTPS or localhost.
+Camera scanning lives in `lib/barcode/decoder.ts` (the browser's `BarcodeDetector` when present, `@zxing/browser` otherwise — both decode frames from one `<video>` owned by `hooks/use-barcode-scanner.ts`) and `components/inventory/scanner/`: `CameraScanner` is the viewfinder, `ScanButton` opens it in a bottom sheet and returns one code, `BarcodeInput` pairs it with an uncontrolled input so every "scan or type" field (the product's barcode on the new-product sheet, the product page's Barcodes panel, the Move stock picker) accepts a phone camera; the header's **Scan** button opens the same sheet and lands on Move stock. Because a code names an article rather than a stock line, a scan only jumps straight to a line when the article has exactly one; otherwise the picker opens on that article's sizes. The camera needs a secure context — HTTPS or localhost.
 
 `lib/inventory/schema-builder.ts` converts between the builder's field list and JSON Schema in both directions; a schema that uses constructs the builder can't express falls back to a raw JSON editor. `components/inventory/schema-fields.tsx` renders a variant type's schema (minus its axis field) as real inputs (number, choice, yes/no, date) and posts `vattr[key]` values that the server coerces to the right JSON types before calling the API; with no schema — product properties, untyped variants — it offers free-form key/value rows instead.
 

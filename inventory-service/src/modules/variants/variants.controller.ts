@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -7,14 +6,12 @@ import {
   Param,
   Patch,
   Post,
-  Query,
 } from '@nestjs/common';
 import { Protected } from '../../auth/protected.decorator';
 import { Perm } from '../../auth/decorators/permissions.decorator';
 import { Tenant } from '../../auth/decorators/tenant.decorator';
 import { VariantsService } from './variants.service';
 import {
-  CreateBarcodeDto,
   CreateSizeDto,
   CreateVariantDto,
   UpdateSizeDto,
@@ -80,14 +77,6 @@ export class VariantsController {
     return this.service.addSize(tenantId, id, dto);
   }
 
-  // Declared before ':id' so "lookup" is never taken for a size id.
-  @Protected(Perm.read)
-  @Get('sizes/lookup')
-  lookup(@Tenant() tenantId: string, @Query('barcode') barcode?: string) {
-    if (!barcode) throw new BadRequestException('barcode is required');
-    return this.service.lookupByBarcode(tenantId, barcode);
-  }
-
   @Protected(Perm.read)
   @Get('sizes/:id')
   getSize(@Tenant() tenantId: string, @Param('id') id: string) {
@@ -108,23 +97,5 @@ export class VariantsController {
   @Delete('sizes/:id')
   removeSize(@Tenant() tenantId: string, @Param('id') id: string) {
     return this.service.removeSize(tenantId, id);
-  }
-
-  // ── Barcodes (printed on a size) ─────────────────────────────────────────
-
-  @Protected(Perm.write)
-  @Post('sizes/:id/barcodes')
-  addBarcode(
-    @Tenant() tenantId: string,
-    @Param('id') id: string,
-    @Body() dto: CreateBarcodeDto,
-  ) {
-    return this.service.addBarcode(tenantId, id, dto);
-  }
-
-  @Protected(Perm.write)
-  @Delete('barcodes/:id')
-  removeBarcode(@Tenant() tenantId: string, @Param('id') id: string) {
-    return this.service.removeBarcode(tenantId, id);
   }
 }

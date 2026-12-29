@@ -2,6 +2,7 @@ import "server-only"
 
 import { getCurrentUser, getMyTenants } from "@/lib/auth/session"
 import {
+  getCategories,
   getLocations,
   getLowStock,
   getMovements,
@@ -58,6 +59,7 @@ export const resources = {
   product: (p: URLSearchParams) => getProduct(id(p)),
   "variant-types": () => getVariantTypes(),
   locations: () => getLocations(),
+  categories: () => getCategories(),
   movements: (p: URLSearchParams) =>
     getMovements(
       // Only the keys that were asked for: an explicit `limit: undefined`

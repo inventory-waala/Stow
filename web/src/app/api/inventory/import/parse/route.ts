@@ -4,7 +4,8 @@ import { getSession } from "@/lib/auth/session"
 import { describeError } from "@/lib/inventory/data"
 import { inventoryApi } from "@/lib/inventory/inventory-service"
 import { contextBlock, INSTRUCTIONS, sheetMessage } from "@/lib/inventory/import/prompt"
-import { importPlanSchema, summarizePlan, validatePlan, type PlanContext } from "@/lib/inventory/import/plan"
+import { summarizePlan, validatePlan, type PlanContext } from "@/lib/inventory/import/check"
+import { importPlanSchema } from "@/lib/inventory/import/plan"
 import { configuredModel, costOf, rateFor, type Usage } from "@/lib/inventory/import/provider"
 
 export const runtime = "nodejs"
@@ -33,6 +34,20 @@ const bodySchema = z.object({
   rowsSent: z.number().int().nonnegative(),
   totalRows: z.number().int().nonnegative(),
   truncated: z.boolean(),
+  /**
+   * Which sheet of how many this is. Several sheets are imported as several
+   * of these requests — one budget and one failure boundary each — and the
+   * browser merges the plans. The model is told so it keeps codes spelled the
+   * same way across sheets, which is what the merge joins on.
+   */
+  sheetIndex: z.number().int().nonnegative().optional(),
+  sheetCount: z.number().int().positive().optional(),
+  /**
+   * What the person typed about their own file. It rides in the user message,
+   * never in the cached system blocks: it varies per import, and the rules it
+   * must not override are the ones that are cached.
+   */
+  notes: z.string().max(4000).optional(),
 })
 
 type Event =
@@ -116,6 +131,9 @@ export async function POST(request: Request) {
                   rowsSent: body.rowsSent,
                   totalRows: body.totalRows,
                   truncated: body.truncated,
+                  sheetIndex: body.sheetIndex,
+                  sheetCount: body.sheetCount,
+                  notes: body.notes,
                 }),
               },
             ],

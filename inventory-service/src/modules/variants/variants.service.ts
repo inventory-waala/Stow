@@ -16,7 +16,6 @@ import {
   withStock,
 } from '../products/products.service';
 import {
-  CreateBarcodeDto,
   CreateSizeDto,
   CreateVariantDto,
   UpdateSizeDto,
@@ -187,16 +186,6 @@ export class VariantsService {
     };
   }
 
-  /** Scan path: resolve a barcode value to the size it is printed on. */
-  async lookupByBarcode(tenantId: string, value: string) {
-    const barcode = await this.prisma.barcode.findFirst({
-      where: { tenant_id: tenantId, value, size: { deleted_at: null } },
-      select: { size_id: true },
-    });
-    if (!barcode) throw new NotFoundException('No size has this barcode');
-    return this.getSize(tenantId, barcode.size_id);
-  }
-
   async addSize(tenantId: string, variantId: string, dto: CreateSizeDto) {
     const variant = await this.prisma.variant.findFirst({
       where: { id: variantId, tenant_id: tenantId, deleted_at: null },
@@ -283,44 +272,6 @@ export class VariantsService {
       data: { deleted_at: new Date() },
     });
     return { id };
-  }
-
-  // ── Barcodes ─────────────────────────────────────────────────────────────
-
-  async addBarcode(tenantId: string, sizeId: string, dto: CreateBarcodeDto) {
-    await this.getSize(tenantId, sizeId);
-    try {
-      return await this.prisma.$transaction(async (tx) => {
-        if (dto.is_primary) {
-          await tx.barcode.updateMany({
-            where: { size_id: sizeId, is_primary: true },
-            data: { is_primary: false },
-          });
-        }
-        const count = await tx.barcode.count({ where: { size_id: sizeId } });
-        return tx.barcode.create({
-          data: {
-            tenant_id: tenantId,
-            size_id: sizeId,
-            value: dto.value,
-            type: dto.type,
-            is_primary: dto.is_primary ?? count === 0,
-            metadata: (dto.metadata ?? {}) as Prisma.InputJsonValue,
-          },
-        });
-      });
-    } catch (e) {
-      rethrowPrisma(e, 'Barcode');
-    }
-  }
-
-  async removeBarcode(tenantId: string, barcodeId: string) {
-    const b = await this.prisma.barcode.findFirst({
-      where: { id: barcodeId, tenant_id: tenantId },
-    });
-    if (!b) throw new NotFoundException('Barcode not found');
-    await this.prisma.barcode.delete({ where: { id: barcodeId } });
-    return { id: barcodeId };
   }
 
   // ── Internals ────────────────────────────────────────────────────────────

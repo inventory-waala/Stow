@@ -14,7 +14,7 @@ import {
 } from 'class-validator';
 import { IsJsonObject } from '../../../common/json.decorator';
 import { ProductStatus } from '../../../../generated/prisma/client';
-import { CreateBarcodeDto } from '../../variants/dto/variant.dto';
+import { CreateBarcodeDto } from '../../products/dto/product.dto';
 
 /**
  * The body of `POST /imports/preview` and `POST /imports/apply`: the parts of
@@ -77,13 +77,6 @@ export class ImportSizeDto {
   @IsOptional()
   @IsJsonObject()
   attributes?: Record<string, unknown> | null;
-
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(20)
-  @ValidateNested({ each: true })
-  @Type(() => CreateBarcodeDto)
-  barcodes?: CreateBarcodeDto[] | null;
 
   /**
    * Quantity on hand per location. A new size gets it as an IN movement; an
@@ -167,6 +160,18 @@ export class ImportProductDto {
   @IsOptional()
   @IsJsonObject()
   attributes?: Record<string, unknown> | null;
+
+  /**
+   * The codes printed on this article. They identify the product, not one of
+   * its sizes, so a sheet's barcode column belongs here however the rows are
+   * laid out.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CreateBarcodeDto)
+  barcodes?: CreateBarcodeDto[] | null;
 
   /** Spreadsheet rows this product came from, for tracing it back. */
   @IsOptional()

@@ -32,7 +32,6 @@ export interface ImportSize {
   unit?: string
   sort?: number
   attributes?: Record<string, unknown>
-  barcodes?: ImportBarcode[]
   opening_stock?: ImportStockLine[]
 }
 
@@ -53,6 +52,8 @@ export interface ImportProduct {
   category_slug?: string
   tags?: string[]
   attributes?: Record<string, unknown>
+  /** The codes printed on this article; they belong to the product. */
+  barcodes?: ImportBarcode[]
   source_rows?: number[]
   variants: ImportVariant[]
 }
@@ -93,7 +94,6 @@ export interface SizePreview {
   sku: string | null
   action: ImportAction
   size_id: string | null
-  barcodes_added: string[]
   stock: StockLinePreview[]
 }
 
@@ -113,6 +113,7 @@ export interface ProductPreview {
   product_id: string | null
   errors: ImportIssue[]
   warnings: ImportIssue[]
+  barcodes_added: string[]
   variants: VariantPreview[]
 }
 
@@ -179,9 +180,6 @@ function size(s: PlanSize): ImportSize {
     unit: str(s.unit),
     sort: s.sort ?? undefined,
     attributes: obj(s.attributes),
-    barcodes: s.barcodes?.length
-      ? s.barcodes.map((b) => ({ value: b.value.trim(), type: b.type ?? undefined, is_primary: b.is_primary ?? undefined }))
-      : undefined,
     opening_stock: s.opening_stock?.length
       ? s.opening_stock.map((l) => ({
           location_code: l.location_code.trim(),
@@ -213,6 +211,9 @@ function product(p: PlanProduct): ImportProduct {
     category_slug: str(p.category_slug),
     tags: p.tags?.length ? p.tags.map((t) => t.trim()).filter(Boolean) : undefined,
     attributes: obj(p.attributes),
+    barcodes: p.barcodes?.length
+      ? p.barcodes.map((b) => ({ value: b.value.trim(), type: b.type ?? undefined, is_primary: b.is_primary ?? undefined }))
+      : undefined,
     source_rows: rows?.length ? rows : undefined,
     variants: p.variants.map(variant),
   }

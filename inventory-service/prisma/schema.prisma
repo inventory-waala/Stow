@@ -121,6 +121,7 @@ model Product {
 
   category Category? @relation(fields: [category_id], references: [id], onDelete: SetNull)
   variants Variant[]
+  barcodes Barcode[]
 
   @@unique([tenant_id, code])
   @@index([tenant_id])
@@ -188,7 +189,6 @@ model Size {
   deleted_at DateTime?
 
   variant   Variant         @relation(fields: [variant_id], references: [id], onDelete: Cascade)
-  barcodes  Barcode[]
   stock     StockLevel[]
   movements StockMovement[]
 
@@ -200,22 +200,28 @@ model Size {
   @@map("variant_sizes")
 }
 
-// A size can carry several codes (manufacturer EAN + internal CODE128 +
-// a QR for the shelf label). Lookup by scanned value is the hot path.
+// Printed on the article, not on the stock unit: these tenants barcode a
+// product once and the label is the same whatever colour or size is inside
+// the box, so a code identifies a Product and a scan is followed by picking
+// which variant and size was actually handled.
+//
+// A product can carry several codes (manufacturer EAN + internal CODE128 +
+// a QR for the shelf label); one of them is `is_primary`, the one printed on
+// a fresh label. Lookup by scanned value is the hot path.
 model Barcode {
   id         String      @id @default(cuid())
   tenant_id  String
-  size_id    String
+  product_id String
   value      String
   type       BarcodeType @default(CODE128)
   is_primary Boolean     @default(false)
   metadata   Json        @default("{}")
   created_at DateTime    @default(now())
 
-  size Size @relation(fields: [size_id], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
 
   @@unique([tenant_id, value])
-  @@index([size_id])
+  @@index([product_id])
   @@map("barcodes")
 }
 

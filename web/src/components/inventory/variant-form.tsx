@@ -8,7 +8,6 @@ import type { VariantType } from "@/lib/inventory/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { BarcodeInput } from "./scanner/barcode-input"
 import { SchemaFields } from "./schema-fields"
 import { SelectField } from "./select-field"
 
@@ -29,8 +28,8 @@ export const parseSizes = (text: string) => {
  */
 const gridCols = (withStock?: boolean) =>
   withStock
-    ? "sm:grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_1fr_0.8fr_auto]"
-    : "sm:grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_1fr_auto]"
+    ? "sm:grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_0.8fr_auto]"
+    : "sm:grid-cols-[minmax(4rem,0.8fr)_1fr_1fr_1fr_auto]"
 
 /**
  * One field of a size row. Its caption shows only on phones, where the header
@@ -83,9 +82,6 @@ function SizeRow({
       </Field>
       <Field caption="SKU">
         <Input name={`${prefix}[sizes][${i}][sku]`} placeholder="Optional" maxLength={128} disabled={disabled} aria-label={`${label} SKU`} className="h-8" />
-      </Field>
-      <Field caption="Barcode">
-        <BarcodeInput name={`${prefix}[sizes][${i}][barcode]`} placeholder="Scan…" disabled={disabled} aria-label={`${label} barcode`} inputClassName="h-8" />
       </Field>
       {withStock ? (
         <Field caption="In stock">
@@ -210,7 +206,6 @@ export function VariantForm({
       <span>Cost price</span>
       <span>Sell price</span>
       <span>SKU</span>
-      <span>Barcode</span>
       {withStock ? <span>In stock</span> : null}
       <span className="w-8" />
     </div>
