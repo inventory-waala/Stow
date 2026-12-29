@@ -8,7 +8,6 @@ import { ArrowLeftIcon } from "lucide-react"
 import { useResource } from "@/lib/data/use-resource"
 import type { PurchaseStatus } from "@/lib/purchases/types"
 import { formatDate } from "@/lib/format/date"
-import { DataBoundary } from "@/components/data/data-boundary"
 import { PageHeader } from "@/components/layout/page-header"
 import { fmtMoney, Panel, ServiceNotice } from "@/components/inventory/primitives"
 import { LineItemsTable } from "@/components/commerce/line-items-table"
@@ -182,9 +181,7 @@ export function PurchaseView({ id }: { id: string }) {
         <div className="space-y-4">
           <Panel title="Receive stock">
             <div className="px-5 pb-5">
-              <DataBoundary>
-                <PurchaseReceive id={id} />
-              </DataBoundary>
+              <PurchaseReceive id={id} />
             </div>
           </Panel>
 

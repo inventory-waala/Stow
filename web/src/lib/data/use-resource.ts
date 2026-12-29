@@ -19,10 +19,27 @@ import type { Loaded, ResourceParams } from "./loaded"
  * marks everything stale and mounted sections fetch again, keeping what they
  * had on screen until the new answer arrives.
  */
+
+/**
+ * One per URL, for the life of the tab. A refetch updates it in place rather
+ * than replacing it, because of what use() requires: a render that suspends on
+ * a promise has to go on calling use() on that same promise, including the
+ * render right after it resolves. So `first` is fixed and every read use()s
+ * it; swapping in another promise, or reading a value instead, would drop the
+ * use() call on exactly that render, which React reports as a conditional
+ * use().
+ */
 type Entry = {
-  promise: Promise<Loaded<unknown>>
-  /** Last answer, kept while a newer request is in flight. */
-  value?: Loaded<unknown>
+  /**
+   * The first request for this URL. Always use()d, so the first read of it
+   * suspends and every later read gets its answer back synchronously.
+   */
+  readonly first: Promise<Loaded<unknown>>
+  /** The newest answer, once a refetch has returned one. */
+  latest?: Loaded<unknown>
+  /** The refetch in flight, so a slow answer cannot overwrite a newer one. */
+  pending?: Promise<Loaded<unknown>>
+  /** The generation this entry last fetched for; see markStaleOnNewRender. */
   generation: number
 }
 
@@ -81,16 +98,29 @@ async function request(url: string): Promise<Loaded<unknown>> {
 
 function load(url: string): Entry {
   const current = cache.get(url)
-  if (current && current.generation === generation) return current
+  if (current) {
+    if (current.generation === generation) return current
 
-  const entry: Entry = {
-    value: current?.value,
-    generation,
-    promise: request(url),
+    // Stale: ask again, and keep the answer it has on screen until the new one
+    // lands. The entry itself stays, so a read that suspended on `first` goes
+    // on reading `first`.
+    current.generation = generation
+    const refetch = request(url)
+    current.pending = refetch
+    refetch.then((value) => {
+      // A newer request for the same URL may have started since.
+      if (current.pending !== refetch) return
+      current.pending = undefined
+      current.latest = value
+      notify()
+    })
+    return current
   }
-  entry.promise.then((value) => {
-    entry.value = value
-    // A newer request for the same URL may have replaced this one already.
+
+  const entry: Entry = { first: request(url), generation }
+  entry.first.then(() => {
+    // React retries whatever suspended on `first` by itself; this is for
+    // anything that mounted meanwhile and is showing an older answer.
     if (cache.get(url) === entry) notify()
   })
   cache.set(url, entry)
@@ -132,7 +162,7 @@ export function useRefreshAfterMarkStale(key: unknown) {
 
 /**
  * Reads a resource, suspending until its first answer arrives. Render it
- * inside <DataBoundary>, which shows the loader meanwhile.
+ * under the page's <PageBoundary>, which shows the one loader meanwhile.
  */
 export function useResource<K extends ResourceName>(
   resource: K,
@@ -140,7 +170,11 @@ export function useResource<K extends ResourceName>(
 ): Loaded<ResourceData[K]> {
   useSyncExternalStore(subscribe, getVersion, getVersion)
   const entry = load(resourceUrl(resource, params))
-  return (entry.value ?? use(entry.promise)) as Loaded<ResourceData[K]>
+  // use() unconditionally, on a promise that never changes: that is what keeps
+  // it legal across renders. It suspends on the first read and returns the
+  // first answer after that; a refetch shows up as `latest`. See Entry.
+  const first = use(entry.first)
+  return (entry.latest ?? first) as Loaded<ResourceData[K]>
 }
 
 /** useResource that only fetches when `enabled`; null otherwise. */
@@ -152,5 +186,7 @@ export function useResourceIf<K extends ResourceName>(
   useSyncExternalStore(subscribe, getVersion, getVersion)
   if (!enabled) return null
   const entry = load(resourceUrl(resource, params))
-  return (entry.value ?? use(entry.promise)) as Loaded<ResourceData[K]>
+  // Same as useResource; see Entry.
+  const first = use(entry.first)
+  return (entry.latest ?? first) as Loaded<ResourceData[K]>
 }

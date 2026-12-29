@@ -6,8 +6,6 @@ import { notFound } from "next/navigation"
 import { ArrowLeftIcon } from "lucide-react"
 
 import { useResource } from "@/lib/data/use-resource"
-import { DataBoundary } from "@/components/data/data-boundary"
-import { StowLoader } from "@/components/brand/stow-loader"
 import { PageHeader } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import {
@@ -33,8 +31,8 @@ import { VariantsPanel } from "./variants-panel"
 
 /*
  * Browser-loaded sections of the inventory pages. Each reads its own data
- * with useResource and sits in a <DataBoundary> on its page, so the page
- * shows at once and each part fills in as its request returns.
+ * with useResource and suspends against its page's single <PageBoundary>, so
+ * the page shows one loader until every part of it has what it needs.
  */
 
 // ── /inventory ──────────────────────────────────────────────────────────────
@@ -121,16 +119,12 @@ export function ProductView({ id }: { id: string }) {
       />
 
       <Panel title="Variants" description="Each variant lists what it comes in; prices and stock are tracked per line.">
-        <DataBoundary>
-          <ProductVariants id={id} />
-        </DataBoundary>
+        <ProductVariants id={id} />
       </Panel>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Recent activity" description="Latest stock movements for this product.">
-          <DataBoundary>
-            <ProductMovements id={id} />
-          </DataBoundary>
+          <ProductMovements id={id} />
         </Panel>
         <div className="space-y-6">
           <Panel
@@ -245,15 +239,6 @@ export function MovementsSection() {
   return (
     <Panel title="Movements" description={movements.ok ? `${movements.data.total} recorded` : undefined}>
       {!movements.ok ? <ServiceNotice message={movements.error} /> : <MovementsTable items={movements.data.items} />}
-    </Panel>
-  )
-}
-
-/** Stands in for the Movements panel while its count is unknown. */
-export function MovementsFallback() {
-  return (
-    <Panel title="Movements">
-      <StowLoader />
     </Panel>
   )
 }

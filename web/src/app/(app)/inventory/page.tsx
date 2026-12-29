@@ -1,7 +1,6 @@
 import { configuredModel } from "@/lib/inventory/import/provider"
-import { DataBoundary } from "@/components/data/data-boundary"
+import { PageBoundary } from "@/components/data/page-boundary"
 import { PageData } from "@/components/data/page-data"
-import { StowLoader } from "@/components/brand/stow-loader"
 import { PageHeader } from "@/components/layout/page-header"
 import { InventoryActions, ProductsSection } from "@/components/inventory/sections"
 
@@ -14,18 +13,14 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
   return (
     <>
       <PageData preload={[["products", { q: query }], ["variant-types"], ["locations"], ["categories"]]} />
-      <PageHeader
-        title="Inventory"
-        description="Products, their variants, and stock per size."
-        action={
-          <DataBoundary fallback={<StowLoader variant="inline" />}>
-            <InventoryActions query={query} model={configuredModel()} />
-          </DataBoundary>
-        }
-      />
-      <DataBoundary>
+      <PageBoundary>
+        <PageHeader
+          title="Inventory"
+          description="Products, their variants, and stock per size."
+          action={<InventoryActions query={query} model={configuredModel()} />}
+        />
         <ProductsSection query={query} />
-      </DataBoundary>
+      </PageBoundary>
     </>
   )
 }

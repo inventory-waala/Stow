@@ -1,4 +1,4 @@
-import { DataBoundary } from "@/components/data/data-boundary"
+import { PageBoundary } from "@/components/data/page-boundary"
 import { PageData } from "@/components/data/page-data"
 import { PageHeader } from "@/components/layout/page-header"
 import { NewCustomerSheet } from "@/components/orders/customers-panel"
@@ -10,14 +10,14 @@ export default function CustomersPage() {
   return (
     <div className="grid gap-6 *:min-w-0">
       <PageData preload={[["customers"]]} />
-      <PageHeader
-        title="Customers"
-        description="Who you sell to, and their tax identity."
-        action={<NewCustomerSheet />}
-      />
-      <DataBoundary>
+      <PageBoundary>
+        <PageHeader
+          title="Customers"
+          description="Who you sell to, and their tax identity."
+          action={<NewCustomerSheet />}
+        />
         <CustomersSection />
-      </DataBoundary>
+      </PageBoundary>
     </div>
   )
 }

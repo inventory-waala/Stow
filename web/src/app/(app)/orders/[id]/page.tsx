@@ -1,4 +1,4 @@
-import { DataBoundary } from "@/components/data/data-boundary"
+import { PageBoundary } from "@/components/data/page-boundary"
 import { PageData } from "@/components/data/page-data"
 import { OrderView } from "@/components/orders/sections"
 
@@ -11,9 +11,9 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
   return (
     <>
       <PageData preload={[["order", { id }], ["locations"]]} />
-      <DataBoundary>
+      <PageBoundary>
         <OrderView id={id} />
-      </DataBoundary>
+      </PageBoundary>
     </>
   )
 }

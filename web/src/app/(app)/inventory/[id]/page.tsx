@@ -1,4 +1,4 @@
-import { DataBoundary } from "@/components/data/data-boundary"
+import { PageBoundary } from "@/components/data/page-boundary"
 import { PageData } from "@/components/data/page-data"
 import { ProductView } from "@/components/inventory/sections"
 
@@ -18,9 +18,9 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
           ["movements", { product: id, limit: 30 }],
         ]}
       />
-      <DataBoundary>
+      <PageBoundary>
         <ProductView id={id} />
-      </DataBoundary>
+      </PageBoundary>
     </>
   )
 }
