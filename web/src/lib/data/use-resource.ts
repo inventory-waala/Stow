@@ -132,7 +132,7 @@ export function useRefreshAfterMarkStale(key: unknown) {
 
 /**
  * Reads a resource, suspending until its first answer arrives. Render it
- * inside <DataBoundary>, which shows the loader meanwhile.
+ * under the page's <PageBoundary>, which shows the one loader meanwhile.
  */
 export function useResource<K extends ResourceName>(
   resource: K,

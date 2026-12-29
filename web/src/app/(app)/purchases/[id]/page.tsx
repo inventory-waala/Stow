@@ -1,4 +1,4 @@
-import { DataBoundary } from "@/components/data/data-boundary"
+import { PageBoundary } from "@/components/data/page-boundary"
 import { PageData } from "@/components/data/page-data"
 import { PurchaseView } from "@/components/purchases/sections"
 
@@ -11,9 +11,9 @@ export default async function PurchasePage({ params }: PageProps<"/purchases/[id
   return (
     <>
       <PageData preload={[["purchase", { id }], ["locations"]]} />
-      <DataBoundary>
+      <PageBoundary>
         <PurchaseView id={id} />
-      </DataBoundary>
+      </PageBoundary>
     </>
   )
 }

@@ -3,9 +3,8 @@ import { DashboardGreeting } from "@/components/dashboard/greeting"
 import { MovementChart } from "@/components/dashboard/movement-chart"
 import { RecentOrders } from "@/components/dashboard/recent-orders"
 import { Stats } from "@/components/dashboard/stats"
-import { DataBoundary } from "@/components/data/data-boundary"
+import { PageBoundary } from "@/components/data/page-boundary"
 import { PageData } from "@/components/data/page-data"
-import { StowLoader } from "@/components/brand/stow-loader"
 
 export const metadata = { title: "Dashboard" }
 
@@ -15,19 +14,19 @@ export default function DashboardPage() {
   return (
     <div className="grid gap-6 *:min-w-0">
       <PageData preload={[["me"]]} />
-      <DataBoundary fallback={<StowLoader variant="inline" />}>
+      <PageBoundary>
         <DashboardGreeting />
-      </DataBoundary>
-      <Stats />
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-7">
-          <MovementChart />
+        <Stats />
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="min-w-0 lg:col-span-7">
+            <MovementChart />
+          </div>
+          <div className="min-w-0 lg:col-span-5">
+            <AttentionList />
+          </div>
         </div>
-        <div className="min-w-0 lg:col-span-5">
-          <AttentionList />
-        </div>
-      </div>
-      <RecentOrders />
+        <RecentOrders />
+      </PageBoundary>
     </div>
   )
 }

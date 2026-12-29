@@ -10,8 +10,9 @@ function greeting(hour: number) {
 }
 
 /**
- * The dashboard's title row. Rendered only in the browser (it sits in a
- * <DataBoundary>), so the greeting and date follow the user's own clock.
+ * The dashboard's title row. Rendered only in the browser (it sits in the
+ * page's <PageBoundary>), so the greeting and date follow the user's own
+ * clock.
  */
 export function DashboardGreeting() {
   const user = useResource("me")

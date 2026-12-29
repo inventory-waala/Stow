@@ -1,7 +1,6 @@
 import type { OrderStatus } from "@/lib/orders/types"
-import { DataBoundary } from "@/components/data/data-boundary"
+import { PageBoundary } from "@/components/data/page-boundary"
 import { PageData } from "@/components/data/page-data"
-import { StowLoader } from "@/components/brand/stow-loader"
 import { PageHeader } from "@/components/layout/page-header"
 import { NewOrderAction, OrdersSection, type OrderFilterValues } from "@/components/orders/sections"
 
@@ -20,18 +19,14 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   return (
     <>
       <PageData preload={[["orders", { ...filters }], ["customers"], ["products"], ["locations"]]} />
-      <PageHeader
-        title="Orders"
-        description="Customer invoices, and the stock they take out."
-        action={
-          <DataBoundary fallback={<StowLoader variant="inline" />}>
-            <NewOrderAction />
-          </DataBoundary>
-        }
-      />
-      <DataBoundary>
+      <PageBoundary>
+        <PageHeader
+          title="Orders"
+          description="Customer invoices, and the stock they take out."
+          action={<NewOrderAction />}
+        />
         <OrdersSection filters={filters} />
-      </DataBoundary>
+      </PageBoundary>
     </>
   )
 }

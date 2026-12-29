@@ -4,7 +4,6 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 
 import { preload, useResource, useResourceIf } from "@/lib/data/use-resource"
-import { DataBoundary } from "@/components/data/data-boundary"
 import { Panel, ServiceNotice } from "@/components/inventory/primitives"
 import { Button } from "@/components/ui/button"
 import { InviteSheet } from "./invite-sheet"
@@ -68,15 +67,11 @@ export function TeamSection() {
 
   return (
     <>
-      <DataBoundary>
-        <MembersSection userId={user.id} canManage={canManage} withRoles={canManage || canInvite} />
-      </DataBoundary>
+      <MembersSection userId={user.id} canManage={canManage} withRoles={canManage || canInvite} />
       {/* Only shown to someone who can act on them; an invitation nobody can
           resend or withdraw is just a list of email addresses. */}
       {canInvite ? (
-        <DataBoundary>
-          <InvitesSection />
-        </DataBoundary>
+        <InvitesSection />
       ) : null}
     </>
   )

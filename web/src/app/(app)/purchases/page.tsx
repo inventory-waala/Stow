@@ -1,7 +1,6 @@
 import type { PurchaseStatus } from "@/lib/purchases/types"
-import { DataBoundary } from "@/components/data/data-boundary"
+import { PageBoundary } from "@/components/data/page-boundary"
 import { PageData } from "@/components/data/page-data"
-import { StowLoader } from "@/components/brand/stow-loader"
 import { PageHeader } from "@/components/layout/page-header"
 import {
   NewPurchaseAction,
@@ -24,18 +23,14 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   return (
     <>
       <PageData preload={[["purchases", { ...filters }], ["suppliers"], ["products"], ["locations"]]} />
-      <PageHeader
-        title="Purchases"
-        description="Supplier invoices, and the stock they bring in."
-        action={
-          <DataBoundary fallback={<StowLoader variant="inline" />}>
-            <NewPurchaseAction />
-          </DataBoundary>
-        }
-      />
-      <DataBoundary>
+      <PageBoundary>
+        <PageHeader
+          title="Purchases"
+          description="Supplier invoices, and the stock they bring in."
+          action={<NewPurchaseAction />}
+        />
         <PurchasesSection filters={filters} />
-      </DataBoundary>
+      </PageBoundary>
     </>
   )
 }

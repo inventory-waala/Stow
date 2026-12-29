@@ -1,6 +1,5 @@
-import { DataBoundary } from "@/components/data/data-boundary"
+import { PageBoundary } from "@/components/data/page-boundary"
 import { PageData } from "@/components/data/page-data"
-import { StowLoader } from "@/components/brand/stow-loader"
 import { PasskeyRegister } from "@/components/settings/passkey-register"
 import { SettingsSection } from "@/components/settings/section"
 import { PasswordRow } from "@/components/settings/sections"
@@ -11,10 +10,10 @@ export default function AccountPage() {
   return (
     <SettingsSection title="Account" description="How you sign in.">
       <PageData preload={[["me"]]} />
-      <PasskeyRegister />
-      <DataBoundary fallback={<StowLoader variant="inline" />}>
+      <PageBoundary>
+        <PasskeyRegister />
         <PasswordRow />
-      </DataBoundary>
+      </PageBoundary>
     </SettingsSection>
   )
 }

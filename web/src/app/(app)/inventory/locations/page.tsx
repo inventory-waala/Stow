@@ -1,4 +1,4 @@
-import { DataBoundary } from "@/components/data/data-boundary"
+import { PageBoundary } from "@/components/data/page-boundary"
 import { PageData } from "@/components/data/page-data"
 import { PageHeader } from "@/components/layout/page-header"
 import { LocationsSection } from "@/components/inventory/sections"
@@ -9,13 +9,13 @@ export default function LocationsPage() {
   return (
     <>
       <PageData preload={[["locations"]]} />
-      <PageHeader
-        title="Locations"
-        description="Warehouses, stores, shelves and bins. Nest them as deep as you need; stock is tracked per variant per location."
-      />
-      <DataBoundary>
+      <PageBoundary>
+        <PageHeader
+          title="Locations"
+          description="Warehouses, stores, shelves and bins. Nest them as deep as you need; stock is tracked per variant per location."
+        />
         <LocationsSection />
-      </DataBoundary>
+      </PageBoundary>
     </>
   )
 }

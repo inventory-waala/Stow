@@ -8,7 +8,6 @@ import { ArrowLeftIcon } from "lucide-react"
 import { useResource } from "@/lib/data/use-resource"
 import { IS_REPRICEABLE, type OrderStatus } from "@/lib/orders/types"
 import { formatDate } from "@/lib/format/date"
-import { DataBoundary } from "@/components/data/data-boundary"
 import { PageHeader } from "@/components/layout/page-header"
 import { fmtMoney, Panel, ServiceNotice } from "@/components/inventory/primitives"
 import { LineItemsTable } from "@/components/commerce/line-items-table"
@@ -191,9 +190,7 @@ export function OrderView({ id }: { id: string }) {
 
           <Panel title="Stock">
             <div className="px-5 pb-5">
-              <DataBoundary>
-                <OrderStock id={id} />
-              </DataBoundary>
+              <OrderStock id={id} />
             </div>
           </Panel>
 
