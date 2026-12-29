@@ -1,11 +1,8 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { PlusIcon } from "lucide-react"
 
 import { ThemeToggle } from "@/components/theme-toggle"
-import { Button } from "@/components/ui/button"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 
 const TITLES: Record<string, string> = {
@@ -19,7 +16,6 @@ const TITLES: Record<string, string> = {
   reports: "Reports",
   settings: "Settings",
   workspace: "Workspace",
-  "quick-create": "Quick create",
 }
 
 function titleFromPath(pathname: string) {
@@ -38,15 +34,6 @@ export function SiteHeader() {
 
         <div className="ml-auto flex items-center gap-1">
           <ThemeToggle />
-          <Button
-            size="sm"
-            className="ml-1 h-8 rounded-full pr-3.5 pl-2.5"
-            nativeButton={false}
-            render={<Link href="/quick-create" />}
-          >
-            <PlusIcon className="size-4" strokeWidth={2} />
-            New
-          </Button>
         </div>
       </div>
     </header>
